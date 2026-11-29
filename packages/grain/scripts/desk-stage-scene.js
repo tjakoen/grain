@@ -313,9 +313,9 @@ function buildRoom(config) {
   plane("skirt", 1520, 40, facing.right(LEFT, FLOOR - 40, 900));
   soft(4, "floor", W, 1520, facing.top(LEFT, FLOOR, WALL));
   soft(4, "under-desk", DESK.x1 - DESK.x0 - 20, 560, facing.top(DESK.x0 + 10, FLOOR, DESK.back - 60));
-  soft(6, "rug-shadow", 1900, 960, facing.top(-1880, FLOOR, -420));
-  soft(2, "rug", 1760, 840, facing.top(-1866, FLOOR, -360));
-  soft(2, "rug", 1760, 840, facing.top(-1866, FLOOR - 9, -360));
+  soft(6, "rug-shadow", 1560, 940, facing.top(-1880, FLOOR, -410));
+  soft(2, "rug", 1447, 840, facing.top(-1866, FLOOR, -360));
+  soft(2, "rug", 1447, 840, facing.top(-1866, FLOOR - 9, -360));
   soft(4, "pool", 560, 380, facing.top(CHAIR.x - 290, FLOOR - 10, CHAIR.z - 190));
   // the window: reveals, a recessed frame, the sill, the curtain and its rod
   plane("reveal", WIN.deep, hh, facing.left(WIN.x1, WIN.y0, WALL - WIN.deep));

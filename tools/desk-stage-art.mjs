@@ -23,8 +23,36 @@ mkdirSync(out, { recursive: true });
 // units for the extruded rim, so the paint and the geometry share one silhouette.
 const CHAIR_BACK = [[690,771],[722,762],[780,758],[832,760],[866,772],[888,796],[900,840],[907,910],[908,1000],[904,1050],[892,1082],[862,1099],[800,1104],[740,1101],[702,1088],[682,1056],[672,1000],[667,900],[668,830],[676,794]];
 
+// The ivy on the bookshelf, drawn here and baked to a bitmap, since a vector this size is drawn again
+// each time the camera moves: a pot standing on the shelf's top (164 down, 177 across in
+// this picture) and vines that arch out of it and hang down the shelf's left side, each carrying
+// heart leaves with a drawn edge and a midrib. Nothing of it is cut from the reference, so no wall
+// or shelf comes along behind the leaves.
+function ivy() {
+  let seed = 41; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, tones = ["#6b8a4c", "#7d9a59", "#587640", "#8fa866", "#4f6c3b", "#768f52"], f = (n) => n.toFixed(1), leaves = [];
+  let vines = "";
+  //            where it lands, how far out it swings
+  for (const [ex, ey, sway] of [[204, 372, 30], [150, 468, -26], [96, 640, 22], [58, 520, -18], [176, 250, -14], [122, 316, 20], [34, 404, 12], [226, 214, 10], [78, 258, -10]]) {
+    const sx = 236 + r() * 44, sy = 92 + r() * 8, cx = (sx + ex) / 2 - 34 - r() * 20, cy = sy - 26 - r() * 24, at = (t, a, b, c) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
+    const pts = [];
+    for (let i = 0; i <= 8; i++) pts.push([at(i / 8, sx, cx, ex), at(i / 8, sy, cy, Math.min(ey, 190))]);      // out of the pot and over the edge
+    const drop = Math.max(0, ey - 190), steps = Math.ceil(drop / 30);
+    for (let i = 1; i <= steps; i++) { const t = i / steps; pts.push([ex + Math.sin(t * 3.1 + sway) * sway * 0.5 * t, 190 + drop * t]); }
+    vines += `<path d='M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join("L")}'/>`;
+    pts.forEach(([x, y], i) => {
+      if (i < 3 || r() > 0.7) return;
+      const side = i % 2 ? 1 : -1, size = (0.66 + r() * 0.4) * (1 - 0.2 * (i / pts.length));
+      leaves.push([y, `<g transform='translate(${f(x + side * (5 + r() * 7))} ${f(y - 4)}) rotate(${f(side * (16 + r() * 34))}) scale(${size.toFixed(2)})'><path d='M0 0C-13 -11 -27 2 -20 21C-14 34 -4 39 0 48C4 39 14 34 20 21C27 2 13 -11 0 0Z' fill='${tones[(r() * tones.length) | 0]}'/><path d='M0 4Q-2 24 0 42' fill='none' stroke='#b9cc94' stroke-opacity='.6' stroke-width='1.4'/></g>`]);
+    });
+  }
+  leaves.sort((p, q) => p[0] - q[0]);
+  return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 313 753'>${`<path d='M228 96L296 96L286 160Q262 168 238 160Z' fill='#d9c3a3' stroke='#564234' stroke-opacity='.8' stroke-width='2' stroke-linejoin='round'/><path d='M224 88L300 88L298 102L226 102Z' fill='#e6d3b5' stroke='#564234' stroke-opacity='.8' stroke-width='2' stroke-linejoin='round'/>` +
+    `<filter id='s'><feGaussianBlur stdDeviation='0.45'/></filter><g filter='url(#s)'><g fill='none' stroke='#4d6a38' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>${vines}</g><g stroke='#3a4a28' stroke-opacity='.8' stroke-width='1.7' stroke-linejoin='round'>${leaves.map((l) => l[1]).join("")}</g></g>`}</svg>`;
+}
+
 const jobs = [
-  { name: "drawer-front", w: 510, h: 392, quad: [[1376,1036],[1871,1046],[1871,1470],[1376,1432]], q: 0.8 },
+  { name: "plant", w: 407, h: 979, svg: ivy(), q: 0.86 },
+  { name: "drawer-front", w: 510, h: 392, quad: [[1376,1036],[1871,1046],[1871,1470],[1376,1432]], repeat: [124, 254], q: 0.8 },
   { name: "drawer-side", w: 215, h: 392, quad: [[1873,1046],[1950,1014],[1948,1368],[1873,1470]], q: 0.7 },
   { name: "slab-front", w: 835, h: 40, quad: [[1110,985],[1873,1001],[1873,1040],[1110,1023]], q: 0.75 },
   { name: "slab-side", w: 120, h: 40, quad: [[1878,1000],[1959,964],[1958,1008],[1878,1040]], q: 0.7 },
@@ -41,7 +69,6 @@ const jobs = [
   { name: "floor", w: 896, h: 380, baked: true, q: 0.78 },
   { name: "doors", w: 275, h: 485, baked: true, q: 0.8 },
   { name: "picture", w: 104, h: 142, quad: [[742,556],[846,556],[846,698],[742,698]], q: 0.8 },
-  { name: "plant", w: 230, h: 570, quad: [[245,510],[475,510],[475,1080],[245,1080]], key: { tol: 34 }, leaves: [[130, 126, 100, 444], [30, 418, 100, 152]], hole: [84, 428, 146, 142], q: 0.82 },
   // the monitor as the reference paints it: the housing with the glass cut out, and the stand's neck
   { name: "monitor", w: 439, h: 326, glass: { quad: [[964.1,600.5],[1359.5,590.5],[1360.5,834.5],[964.1,833.2]], at: [19, 18, 391, 243] }, monitor: true, q: 0.88 },
   { name: "neck", w: 104, h: 62, quad: [[1121,891],[1223,891],[1223,950],[1121,950]], q: 0.85 },
@@ -63,7 +90,7 @@ const jobs = [
     shapes: [[[1636,884],[1774,884],[1776,914],[1784,914],[1786,944],[1792,944],[1792,970],[1628,970],[1628,942],[1640,940],[1640,914],[1636,912]]] } },
   { name: "oak-lit-v", w: 120, h: 190, baked: true, q: 0.72 },
   { name: "fabric", w: 280, h: 380, mirror: [700, 850, 140, 190], q: 0.78 },
-  { name: "rug", w: 900, h: 420, rug: true, q: 0.66 },
+  { name: "rug", w: 740, h: 420, rug: true, q: 0.66 },
 ];
 
 const browser = await chromium.launch();
@@ -144,7 +171,10 @@ const results = await page.evaluate(async ({ b64, jobs }) => {
   const outs = {};
   for (const job of jobs) {
     let c;
-    if (job.glass) {
+    if (job.svg) {      // a piece drawn as a vector, rasterised once here
+      const art = new Image(); art.src = "data:image/svg+xml;utf8," + encodeURIComponent(job.svg); await art.decode();
+      c = Object.assign(document.createElement("canvas"), { width: job.w, height: job.h }); c.getContext("2d").drawImage(art, 0, 0, job.w, job.h);
+    } else if (job.glass) {
       // The reference draws the monitor a little turned. The patch is rectified by its glass, not by
       // its outline: the glass's four corners go to the rectangle the live page will fill, and the
       // housing around it is carried by the same projection.
@@ -163,6 +193,8 @@ const results = await page.evaluate(async ({ b64, jobs }) => {
       c = canvasOf(im);
       const g = c.getContext("2d");
       if (job.hole) g.clearRect(...job.hole);
+      // The reference draws no front on the bottom drawer, only its pull. The band holding the drawer above it is laid again below.
+      if (job.repeat) { const [y0, y1] = job.repeat; g.drawImage(c, 0, y0, job.w, y1 - y0, 0, y1, job.w, y1 - y0); }
       if (job.leaves) {      // where the ivy hangs in front of the bookshelf there is no wall to key against, so the leaves are kept by their green
         for (const [lx, ly, lw, lh] of job.leaves) {      // also beside the desk's end, which the reference paints across the ivy
           const im2 = g.getImageData(lx, ly, lw, lh), d = im2.data;
@@ -265,13 +297,13 @@ const results = await page.evaluate(async ({ b64, jobs }) => {
       for (let pass = 0; pass < 2; pass++) for (let row = -1; row * 200 < job.h; row++) for (let col = -1; col * 104 < job.w; col++)
         g.drawImage(stamps[(rnd() * stamps.length) | 0], col * 104 + (row % 2 ? 52 : 0) + (pass ? 52 : 0) + (rnd() - 0.5) * 16, row * 200 + (pass ? 100 : 0) + (rnd() - 0.5) * 24);
       const paint = g.getImageData(0, 0, job.w, job.h);
-      g.globalCompositeOperation = "destination-in"; g.filter = "blur(1.2px)"; g.beginPath();
+      g.globalCompositeOperation = "destination-in"; g.filter = "blur(0.7px)"; g.beginPath();
       // a rounded slab rather than an oval, like the reference's
-      for (let i = 0; i <= 240; i++) { const a = (i / 240) * Math.PI * 2, wob = 0.92 + 0.03 * Math.sin(a * 9) + 0.02 * Math.sin(a * 17 + 2) + 0.015 * Math.sin(a * 31), sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62); g.lineTo(cx + sq(Math.cos(a)) * rx * wob, cy + sq(Math.sin(a)) * ry * wob); }
+      for (let i = 0; i <= 240; i++) { const a = (i / 240) * Math.PI * 2, wob = 0.9 + 0.035 * Math.sin(a * 7 + 1) + 0.028 * Math.sin(a * 13 + 2) + 0.02 * Math.sin(a * 23) + 0.012 * Math.sin(a * 41), sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62); g.lineTo(cx + sq(Math.cos(a)) * rx * wob, cy + sq(Math.sin(a)) * ry * wob); }
       g.fill(); g.filter = "none"; g.globalCompositeOperation = "source-over"; g.lineCap = "round";
-      for (let n = 0; n < 2600; n++) {                    // tufts along the edge, in colours taken from the pile itself
-        const a = rnd() * Math.PI * 2, r = 0.86 + rnd() * 0.1, sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62), x = cx + sq(Math.cos(a)) * rx * r, y = cy + sq(Math.sin(a)) * ry * r, i = ((y | 0) * job.w + (x | 0)) * 4;
-        const dir = Math.atan2(Math.sin(a) * rx * 2.4, Math.cos(a) * ry) + (rnd() - 0.5) * 0.9, len = (7 + rnd() * 12) * (1 + 2.2 * Math.abs(Math.sin(dir)));
+      for (let n = 0; n < 3400; n++) {                    // tufts along the edge, in colours taken from the pile itself
+        const a = rnd() * Math.PI * 2, r = 0.82 + rnd() * 0.13, sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62), x = cx + sq(Math.cos(a)) * rx * r, y = cy + sq(Math.sin(a)) * ry * r, i = ((y | 0) * job.w + (x | 0)) * 4;
+        const dir = Math.atan2(Math.sin(a) * rx * 2.4, Math.cos(a) * ry) + (rnd() - 0.5) * 0.9, len = (8 + rnd() * 15) * (1 + 2.2 * Math.abs(Math.sin(dir)));
         g.strokeStyle = `rgba(${paint.data[i]},${paint.data[i + 1]},${paint.data[i + 2]},${0.55 + rnd() * 0.4})`; g.lineWidth = 1.6 + rnd() * 2.2;
         g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(dir + 0.35) * len * 0.5, y + Math.sin(dir + 0.35) * len * 0.5, x + Math.cos(dir) * len, y + Math.sin(dir) * len); g.stroke();
       }

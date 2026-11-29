@@ -244,8 +244,8 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 /* ---- the chair --------------------------------------------------------------------------- */
 [data-m="fabric"] { background-image: url("../assets/desk-stage/day/fabric.webp"); }
 /* the light on a cushion, and the bulge of the back: planes of their own over the fabric, so the fabric stays a single image */
-[data-m="seat-light"] { background: radial-gradient(ellipse 70% 62% at 62% 40%, rgb(255 242 218 / 0.5), transparent 82%), linear-gradient(rgb(255 238 210 / 0.2), rgb(255 238 210 / 0.2)), radial-gradient(ellipse 78% 78% at 50% 50%, transparent 62%, rgb(58 36 22 / 0.2)); }
-[data-m="back-light"] { background: radial-gradient(ellipse 70% 60% at 66% 26%, rgb(255 242 220 / 0.4), transparent 82%), linear-gradient(rgb(255 238 212 / 0.2), rgb(255 238 212 / 0.2)), linear-gradient(200deg, transparent 45%, rgb(48 30 18 / 0.18)), radial-gradient(ellipse 76% 72% at 50% 50%, transparent 66%, rgb(48 30 18 / 0.12)); }
+[data-m="seat-light"] { background: radial-gradient(ellipse 70% 62% at 62% 40%, rgb(255 242 218 / 0.5), transparent 82%), linear-gradient(rgb(255 240 218 / 0.3), rgb(255 240 218 / 0.3)), radial-gradient(ellipse 78% 78% at 50% 50%, transparent 62%, rgb(58 36 22 / 0.2)); }
+[data-m="back-light"] { background: radial-gradient(ellipse 70% 60% at 66% 26%, rgb(255 242 220 / 0.4), transparent 82%), linear-gradient(rgb(255 240 218 / 0.3), rgb(255 240 218 / 0.3)), linear-gradient(200deg, transparent 45%, rgb(48 30 18 / 0.18)), radial-gradient(ellipse 76% 72% at 50% 50%, transparent 66%, rgb(48 30 18 / 0.12)); }
 [data-m="chair-shade"] { background: radial-gradient(closest-side, rgb(54 32 18 / 0.5), rgb(54 32 18 / 0.3) 50%, transparent); }
 [data-m="caster"] { background: radial-gradient(circle at 42% 36%, #84705f 0, #5a493e 34%, #3a2d25 68%); border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(58 42 32); }
 [data-m="caster-hood"] { background: linear-gradient(180deg, #b8aa98, #86786a); border-radius: 12px 12px 3px 3px; box-shadow: inset 0 0 0 1.5px rgb(98 78 62); }

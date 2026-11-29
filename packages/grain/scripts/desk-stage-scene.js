@@ -195,7 +195,10 @@ function pipe(way, r, [dark, mid, light], o = {}) {
     quad("", len + R * 2, R * 2, vadd(vadd(p, a, -R), v, -R), a, v, `border-radius:${px(R)};background:${paint(v)}`, o.attrs);
   });
   lay(INK_W, () => INK);
-  lay(0, (v) => `linear-gradient(${vdot(v, sun) > 0 ? 0 : 180}deg,` + (o.flat ? `${light} 0,${light} 30%,${mid} 44%,${dark} 100%)` : `${mid} 0,${light} 24%,${mid} 56%,${dark} 100%)`));
+  // The light sits where the tube's side turns toward the sun, so it slides round a bend from one
+  // capsule to the next and no joint shows a jump in tone.
+  lay(0, (v) => { const at = Math.round(50 + 38 * vdot(v, sun)), soft2 = o.flat ? 8 : 24;
+    return `linear-gradient(180deg,${at > soft2 + 6 ? `${dark} 0,${mid} ${Math.max(0, at - soft2 - 22)}%,` : ""}${light} ${Math.max(0, at - soft2 / 2)}%,${light} ${Math.min(100, at + soft2 / 2)}%${at < 94 - soft2 ? `,${mid} ${Math.min(100, at + soft2 + 22)}%,${dark} 100%` : ""})`; });
 }
 const fabricTones = (c) => [rgb(c, 0.66), rgb(c, 0.9), rgb(c, 1.08)];
 
@@ -464,9 +467,9 @@ function buildLamp() {
 function buildChair() {
   const yaw = (CHAIR.yaw * Math.PI) / 180, cos = Math.cos(yaw), sin = Math.sin(yaw);
   const world = ([x, y, z]) => [x * cos + z * sin, y, -x * sin + z * cos], local = ([x, y, z]) => [x * cos - z * sin, y, x * sin + z * cos];
-  const cloth = [158, 136, 111], metal = ["#6f6156", "#978a7b", "#c2b5a4"], dim = ["#5d5147", "#827567", "#a99c8c"];
+  const cloth = [170, 150, 126], metal = ["#6f6156", "#978a7b", "#c2b5a4"], dim = ["#5d5147", "#827567", "#a99c8c"];
   const fabric = (n, k = 1) => rgb(cloth, k * (0.6 + 0.5 * Math.max(0, vdot(world(n), LIGHT)) + 0.1 * Math.max(0, -n[1])));
-  const pad = fabricTones([186, 164, 138]), part = { "data-part": "chair" }, was = [turn, eye, sun];
+  const pad = fabricTones([192, 172, 148]), part = { "data-part": "chair" }, was = [turn, eye, sun];
   scope(`${T(CHAIR.x, FLOOR, CHAIR.z)} rotateY(${CHAIR.yaw}deg)`, part, () => {
     turn = -REST.yaw - CHAIR.yaw; eye = norm(local(EYE)); sun = local(LIGHT);
     const depth = (a) => vdot([Math.cos(a) * 218, 0, -Math.sin(a) * 218], eye);
@@ -486,15 +489,15 @@ function buildChair() {
     tube(0, -258, 0, { rt: 78, rb: 46, h: 22, tones: dim });
     pipe([[40, -262, -30], [176, -250, -58]], 5, dim);
     // the far arm: only the end of its pad shows past the back
-    pipe([[-196, -472, 124], [-196, -472, -140]], 17, pad);
+    pipe([[-196, -470, 124], [-196, -470, -140]], 15, pad, { flat: true });
     // the seat: a deep cushion, turned under at the bottom and over at the top
-    solid({ at: [0, -272, -34], e1: [1, 0, 0], e2: [0, 0, 1], e3: [0, -1, 0] }, roundRect(332, 314, 84, 4), [[0.94, 0], [1, 40], [0.93, 62]], fabric, { cap: "fabric", light: "seat-light" });
+    solid({ at: [0, -272, -34], e1: [1, 0, 0], e2: [0, 0, 1], e3: [0, -1, 0] }, roundRect(332, 314, 104, 5), [[0.94, 0], [1, 40], [0.93, 62]], fabric, { cap: "fabric", light: "seat-light" });
     // the near arm: from behind the back, along under the pad, down in a curve and back under the seat
     const ax = 186;
-    pipe(curve([[ax - 26, -452, 176], [ax - 4, -452, 96], [ax, -452, -20], [ax, -452, -150], [ax, -440, -186], [ax, -404, -204], [ax, -340, -204], [ax - 4, -292, -190], [ax - 22, -264, -150], [ax - 70, -256, -70], [60, -254, 40], [16, -254, 96]], 2), 8, metal);
-    pipe([[ax + 2, -472, 66], [ax + 2, -472, -166]], 17, pad);
+    pipe(curve([[ax - 26, -452, 176], [ax - 4, -452, 96], [ax, -452, -20], [ax, -452, -150], [ax, -440, -186], [ax, -404, -204], [ax, -340, -204], [ax - 4, -292, -190], [ax - 22, -264, -150], [ax - 70, -256, -70], [60, -254, 40], [16, -254, 96]], 3), 8, metal);
+    pipe([[ax + 2, -470, 70], [ax + 2, -470, -170]], 15, pad, { flat: true });
     // the bar that carries the back, from under the seat up behind it
-    pipe(curve([[0, -254, 40], [0, -256, 130], [0, -276, 190], [0, -330, 214], [0, -400, 212]], 2), 11, dim, { flat: true });
+    pipe(curve([[0, -254, 40], [0, -256, 130], [0, -276, 190], [0, -330, 214], [0, -400, 212]], 2), 10, dim);
     // the back, leaning a little: its side, the edge turning over, and the rear face inside a seam
     const lean = (7 * Math.PI) / 180, outline = slim(smooth(CHAIR_BACK.map(([x, y]) => [(x - 125) * 1.2, (y - 176) * 1.06]), 3), 0.8);
     solid({ at: [0, -507, 150], e1: [1, 0, 0], e2: [0, Math.cos(lean), -Math.sin(lean)], e3: [0, Math.sin(lean), Math.cos(lean)] }, outline, [[1, 0], [1, 18], [0.955, 32]], (n) => fabric(n, 0.86), { cap: "fabric", light: "back-light" });

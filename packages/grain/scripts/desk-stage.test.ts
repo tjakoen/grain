@@ -10,7 +10,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const js = readFileSync(join(import.meta.dir, "desk-stage.js"), "utf8");
-const css = readFileSync(join(import.meta.dir, "..", "components/organisms/desk-stage/desk-stage.css"), "utf8");
+const scene = readFileSync(join(import.meta.dir, "desk-stage-scene.js"), "utf8");
+const css = readFileSync(join(import.meta.dir, "desk-stage.css"), "utf8");
+const webgl = readFileSync(join(import.meta.dir, "desk-stage-webgl.js"), "utf8");
 const vars = readFileSync(join(import.meta.dir, "..", "styles/variables.css"), "utf8");
 
 test("idempotent, like every grain island", () => {
@@ -18,8 +20,8 @@ test("idempotent, like every grain island", () => {
 });
 
 test("the page is moved, never cloned: one live node keeps its state", () => {
-  expect(js).toMatch(/world\.append\(buildRig\(\), page\)/);
-  expect(js).not.toMatch(/cloneNode|outerHTML|innerHTML/);
+  expect(scene).toMatch(/world\.append\(buildRig\(\), page\)/);
+  expect(scene).not.toMatch(/cloneNode|outerHTML|innerHTML/);
 });
 
 test("the resting view costs the page nothing: contents or flow-root, rig not rendered", () => {
@@ -34,10 +36,10 @@ test("the in view maps the screen plane onto the viewport (the seamless-swap ide
 });
 
 test("the page is inert while staged and its scroll position is carried both ways", () => {
-  expect(js).toMatch(/page\.inert = true/);
-  expect(js).toMatch(/page\.inert = false/);
-  expect(js).toMatch(/page\.scrollTop = y/);
-  expect(js).toMatch(/window\.scrollTo\(0, y\)/);
+  expect(scene).toMatch(/page\.inert = true/);
+  expect(scene).toMatch(/page\.inert = false/);
+  expect(scene).toMatch(/page\.scrollTop = y/);
+  expect(scene).toMatch(/window\.scrollTo\(0, y\)/);
   expect(css).toMatch(/overflow-anchor: none/);   // else the browser nudges scrollTop and the round trip drifts
 });
 
@@ -62,27 +64,30 @@ test("reduced motion keeps the feature and drops the animation", () => {
 });
 
 test("the orbit is limited and springs back, so the view stays frontal", () => {
-  expect(js).toMatch(/const ORBIT = \{/);
-  expect(js).toMatch(/setAttribute\("data-settling", ""\)/);
+  expect(scene).toMatch(/const ORBIT = \{/);
+  expect(scene).toMatch(/setAttribute\("data-settling", ""\)/);
 });
 
 test("the lamp is the only in-scene control and reuses grain's theme door when present", () => {
-  expect(js).toMatch(/t\.toggleScheme\(\)/);
+  expect(scene).toMatch(/t\.toggleScheme\(\)/);
 });
 
-test("the shadows are the two stage tokens, defined for both schemes", () => {
-  expect(css).toMatch(/var\(--stage-cast\)/);
+test("the bezel and screen share the same camera plane", () => {
+  expect(css).toMatch(/translate3d\(-50%,[^;]+-38px\) scale\(var\(--ds-k\)\)/);
+  expect(webgl).toMatch(/animated\.z \* unit - 38\.0/);
+  expect(scene).toMatch(/getComputedStyle\(world\)\.transform/);
   expect(css).toMatch(/var\(--stage-lit\)/);
-  const defs = vars.match(/--stage-cast:/g) ?? [];
-  expect(defs.length).toBeGreaterThanOrEqual(3);   // :root, the dark media query, the forced-dark attribute
+  expect((vars.match(/--stage-cast:/g) ?? []).length).toBeGreaterThanOrEqual(3);
 });
 
-test("planes that must not touch keep a gap: the floor sits under the plinth", () => {
-  expect(css).toMatch(/var\(--ds-floor\) \+ 3px/);
-});
-
-test("boxes carry no bottom face (it would sit coplanar with what they stand on)", () => {
-  expect(js).toMatch(/\["f", "b", "l", "r", "t"\]/);
+test("the bootstrap only imports the scene on entry and never constructs the rig", () => {
+  expect(js).toMatch(/const out = \(\) => \{[\s\S]*?import\(/);
+  expect(js).not.toMatch(/buildRig|createElement|pointermove|desk-stage\.css|day\.json/);
+  expect(scene).toMatch(/await styleReady/);
+  expect(webgl).toMatch(/gl\.enable\(gl\.DEPTH_TEST\)/);
+  expect(scene).toMatch(/renderer\.dispose\(\)/);
+  expect(scene).toMatch(/listeners\.abort\(\)/);
+  expect(scene).toMatch(/world\.remove\(\)/);
 });
 
 test("the md documents what the stage cannot do", () => {

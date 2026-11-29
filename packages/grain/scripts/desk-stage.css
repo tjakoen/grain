@@ -1,0 +1,120 @@
+:where(.desk-stage) {
+  --ds-flat-page: flow-root;
+  --ds-page-overflow: auto;
+  --ds-page-background: var(--color-bg);
+}
+
+.desk-stage {
+  /* camera and layout knobs. Each is read by the rule that uses it, nothing is decorative. */
+  --ds-P: 1900px;                 /* perspective */
+  --ds-k: 0.2093;                    /* screen size as a fraction of the viewport */
+  --ds-sw: calc(100vw * var(--ds-k));
+  --ds-sh: calc(100vh * var(--ds-k));
+  --ds-cy: 0px;                 /* screen centre, above the rig origin */
+  --ds-unit: 1;
+  --ds-cam-x: calc(100px * var(--ds-unit));
+  --ds-cam-y: calc(-32px * var(--ds-unit));
+  --ds-cam-z: 0px;
+  --ds-yaw: -9deg; --ds-pitch: -3deg;
+  --ds-rx: 0deg; --ds-ry: 0deg;   /* the live drag offset, written by the script */
+  --ds-dur: 1.6s;
+  --ds-ease: cubic-bezier(0.62, 0.04, 0.2, 1);
+
+}
+
+/* ---- resting: no cost to the page ------------------------------------------------------ */
+.desk-stage[data-view="flat"],
+.desk-stage[data-view="flat"] .desk-stage__world { display: contents; }
+/* flow-root, not contents: the staged page is a scroll container, which stops its children's
+   margins collapsing through it. Making the flat page one too keeps the two layouts the same
+   height, so the scroll position survives the swap to the pixel. An app whose own pane scrolls (not the
+   document) sets --ds-flat-page: contents, which keeps the stage out of its layout entirely. */
+.desk-stage[data-view="flat"] .desk-stage__page { display: var(--ds-flat-page); }
+.desk-stage[data-view="flat"] .desk-stage__rig { display: none; }
+
+/* ---- staged: the page becomes a screen inside a perspective scene ---------------------- */
+.desk-stage:not([data-view="flat"]) {
+  position: fixed; inset: 0; perspective: var(--ds-P); overflow: hidden;
+  background: var(--paper-2); z-index: 1;
+}
+.desk-stage[data-view="out"] { cursor: grab; touch-action: none; }
+.desk-stage[data-dragging] { cursor: grabbing; }
+
+.desk-stage__world {
+  position: absolute; inset: 0; transform-style: preserve-3d;
+  transition: transform var(--ds-dur) var(--ds-ease);
+}
+/* IN: the camera is pushed until the screen plane maps exactly onto the viewport, so the page
+   fills the window and the monitor is simply out of frame. OUT: the same camera pulled back. */
+.desk-stage[data-view="in"] .desk-stage__world {
+  transform: translate3d(0, calc(-1 * var(--ds-cy)), calc(var(--ds-P) * (1 - var(--ds-k)) + 38px)) rotateX(0deg) rotateY(0deg);
+}
+.desk-stage[data-view="out"] .desk-stage__world {
+  transform: translate3d(var(--ds-cam-x), var(--ds-cam-y), var(--ds-cam-z))
+             rotateX(calc(var(--ds-rx) + var(--ds-pitch))) rotateY(calc(var(--ds-ry) + var(--ds-yaw)));
+}
+.desk-stage[data-dragging] .desk-stage__world { transition: transform 0.08s linear; }
+.desk-stage[data-settling] .desk-stage__world { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.desk-stage[data-snap], .desk-stage[data-snap] * { transition: none !important; }
+
+.desk-stage:not([data-view="flat"]) .desk-stage__page {
+  position: absolute; left: 50%; top: 50%; width: 100vw; height: 100vh;
+  overflow-y: var(--ds-page-overflow); overflow-anchor: none; scrollbar-width: none;
+  background: var(--ds-page-background);
+  transform: translate3d(-50%, calc(-50% + var(--ds-cy)), -38px) scale(var(--ds-k));
+  border-radius: 0; pointer-events: none;
+  transition: border-radius var(--ds-dur);
+}
+.desk-stage:not([data-view="flat"]) .desk-stage__page::-webkit-scrollbar { display: none; }
+.desk-stage[data-view="in"] .desk-stage__page { border-radius: 0; }
+
+/* the page's own scrollbar is replaced by the stage's, so the document must not scroll under it */
+html[data-desk-stage-lock] { overflow: hidden; }
+
+
+.desk-stage__rig {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.desk-stage__controls { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.desk-stage[data-view="in"] .desk-stage__controls { visibility: hidden; }
+.desk-stage__lamp, .desk-stage__steam { position: absolute; left: 50%; top: 50%; }
+.desk-stage__lamp {
+  width: calc(84px * var(--ds-unit));
+  height: calc(120px * var(--ds-unit));
+  transform: translate3d(calc(252px * var(--ds-unit)), calc(10px * var(--ds-unit)), calc(-38px - 16px * var(--ds-unit)));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.desk-stage__facet { position: absolute; inset: 0; }
+.desk-stage__steam {
+  margin-left: calc(228px * var(--ds-unit));
+  margin-top: calc(100px * var(--ds-unit));
+  width: 12px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--stage-lit), transparent 74%);
+  opacity: 0;
+}
+.desk-stage[data-view="out"][data-idle]:not([data-still]) .desk-stage__steam { animation: desk-steam 3.6s linear infinite; }
+.desk-stage__steam:nth-of-type(2) { animation-delay: -1.2s !important; }
+.desk-stage__steam:nth-of-type(3) { animation-delay: -2.4s !important; }
+@keyframes desk-steam {
+  15% { opacity: .7; }
+  to { transform: translate3d(8px, -44px, 25px) scale(1.8); opacity: 0; }
+}
+.desk-stage[data-fade] .desk-stage__world { transition: none; }
+.desk-stage[data-fade][data-view="out"]:not([data-native-fade]) { animation: desk-reveal 180ms ease-out; }
+@keyframes desk-reveal { from { opacity: 0; } }
+
+html:not([data-desk-stage-support="on"]) [data-desk-stage-toggle] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .desk-stage__world, .desk-stage__page { transition-duration: 0.01s !important; }
+  .desk-stage__steam { animation: none !important; }
+}

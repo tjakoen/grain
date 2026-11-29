@@ -1,3 +1,12 @@
+/* grain/scripts/desk-stage.css
+   The Desk Stage scene. It is fetched on the first Desk view click and removed on exit, so a page
+   that never zooms out never downloads it. The resting rules (data-view="flat") live with the
+   consumer's own stylesheet, because the wrapper is in the markup from the first paint.
+
+   The room is real CSS 3D: every surface is a plane placed in world units under one perspective.
+   One unit is one pixel of the painted reference at the desk's front edge. The script places the
+   planes back to front (desk-stage-scene.js); this file gives them their paint. */
+
 :where(.desk-stage) {
   --ds-flat-page: flow-root;
   --ds-page-overflow: auto;
@@ -5,116 +14,288 @@
 }
 
 .desk-stage {
-  /* camera and layout knobs. Each is read by the rule that uses it, nothing is decorative. */
-  --ds-P: 1900px;                 /* perspective */
-  --ds-k: 0.2093;                    /* screen size as a fraction of the viewport */
-  --ds-sw: calc(100vw * var(--ds-k));
-  --ds-sh: calc(100vh * var(--ds-k));
-  --ds-cy: 0px;                 /* screen centre, above the rig origin */
-  --ds-unit: 1;
-  --ds-cam-x: calc(100px * var(--ds-unit));
-  --ds-cam-y: calc(-32px * var(--ds-unit));
-  --ds-cam-z: 0px;
-  --ds-yaw: -9deg; --ds-pitch: -3deg;
-  --ds-rx: 0deg; --ds-ry: 0deg;   /* the live drag offset, written by the script */
-  --ds-dur: 1.6s;
-  --ds-ease: cubic-bezier(0.62, 0.04, 0.2, 1);
+  /* the lens. The script writes the numbers; these are the fallbacks. */
+  --ds-P: 1900px; --ds-ox: 50vw; --ds-oy: 50vh;
+  --ds-zx: 50vw; --ds-zy: 50vh;   /* the same origin, for a plane painted under CSS zoom */
+  --c: #8d6249;                   /* a book's cloth; each book sets its own */
+  --drift: 0px;                   /* how far a wisp of steam leans; each wisp sets its own */
 
+  /* the day palette, read off the painting */
+  --ds-ink: rgb(74 50 34 / 0.5);
+  --ds-ink-soft: rgb(74 50 34 / 0.26);
+  --ds-wall: #dbcfc0;
+  --ds-wall-side: #d4bda5;
+  --ds-oak: #c9a171;
+  --ds-oak-light: #e2bd88;
+  --ds-oak-dark: #8f6a47;
+  --ds-shade: rgb(58 36 22 / 0.42);
+  --ds-fabric: #b09a80;
+  --ds-case: #dedad4;
+  --ds-case-side: #b9b3ab;
+  --ds-fold: linear-gradient(90deg, transparent 46%, rgb(120 90 56 / 0.34) 49%, rgb(255 255 255 / 0.3) 53%, transparent 56%);   /* the fold down the middle of a pleat */
 }
 
-/* ---- resting: no cost to the page ------------------------------------------------------ */
-.desk-stage[data-view="flat"],
-.desk-stage[data-view="flat"] .desk-stage__world { display: contents; }
-/* flow-root, not contents: the staged page is a scroll container, which stops its children's
-   margins collapsing through it. Making the flat page one too keeps the two layouts the same
-   height, so the scroll position survives the swap to the pixel. An app whose own pane scrolls (not the
-   document) sets --ds-flat-page: contents, which keeps the stage out of its layout entirely. */
-.desk-stage[data-view="flat"] .desk-stage__page { display: var(--ds-flat-page); }
-.desk-stage[data-view="flat"] .desk-stage__rig { display: none; }
+/* Every texture is a plain url() in a rule, never a custom property. The drag rewrites the stage's
+   inline style once a frame, and a url() that reaches a background through var() is resolved again
+   each time: in a visible Chrome window those planes went blank for a frame, over and over.
 
-/* ---- staged: the page becomes a screen inside a perspective scene ---------------------- */
+   A plane is also either one image stretched to its box or pure CSS, never both. A layer that is
+   one image is kept at the image's own resolution and is never repainted. A layer that mixes an
+   image with gradients or an outline is repainted as the camera turns, the repaint waits on the
+   image, and the plane is blank until it lands. tools/desk-stage-art.mjs bakes the mixed ones. */
+
+/* ---- staged: one perspective for the room and the live page ---------------------------- */
 .desk-stage:not([data-view="flat"]) {
-  position: fixed; inset: 0; perspective: var(--ds-P); overflow: hidden;
-  background: var(--paper-2); z-index: 1;
+  position: fixed; inset: 0; z-index: 1;
+  perspective: var(--ds-P); perspective-origin: var(--ds-ox) var(--ds-oy);
+  overflow: hidden;
+  /* Every plane and the page carry the whole camera in their own transform, written by the
+     script, and are drawn in the order they are appended. Nothing here asks the browser to sort
+     planes by depth, which is what dropped pieces of the room when the camera turned. */
 }
-.desk-stage[data-view="out"] { cursor: grab; touch-action: none; }
-.desk-stage[data-dragging] { cursor: grabbing; }
+.desk-stage[data-view="out"] { touch-action: none; }
 
-.desk-stage__world {
-  position: absolute; inset: 0; transform-style: preserve-3d;
-  transition: transform var(--ds-dur) var(--ds-ease);
-}
-/* IN: the camera is pushed until the screen plane maps exactly onto the viewport, so the page
-   fills the window and the monitor is simply out of frame. OUT: the same camera pulled back. */
-.desk-stage[data-view="in"] .desk-stage__world {
-  transform: translate3d(0, calc(-1 * var(--ds-cy)), calc(var(--ds-P) * (1 - var(--ds-k)) + 38px)) rotateX(0deg) rotateY(0deg);
-}
-.desk-stage[data-view="out"] .desk-stage__world {
-  transform: translate3d(var(--ds-cam-x), var(--ds-cam-y), var(--ds-cam-z))
-             rotateX(calc(var(--ds-rx) + var(--ds-pitch))) rotateY(calc(var(--ds-ry) + var(--ds-yaw)));
-}
-.desk-stage[data-dragging] .desk-stage__world { transition: transform 0.08s linear; }
-.desk-stage[data-settling] .desk-stage__world { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.desk-stage[data-snap], .desk-stage[data-snap] * { transition: none !important; }
-
+.desk-stage > i,
 .desk-stage:not([data-view="flat"]) .desk-stage__page {
-  position: absolute; left: 50%; top: 50%; width: 100vw; height: 100vh;
+  position: absolute; left: var(--ds-ox); top: var(--ds-oy); transform-origin: 0 0;
+  /* no transition on transform: the script writes the camera a frame at a time */
+}
+.desk-stage > i {
+  left: var(--ds-zx); top: var(--ds-zy);
+  display: block; z-index: 1; pointer-events: none; backface-visibility: hidden;
+  background-size: 100% 100%;
+}
+.desk-stage > i[data-layer="front"] { z-index: 3; }
+/* At rest every plane is pinned as its own stable layer, so a drag moves it without repainting it.
+   Only at rest: a pinned layer keeps the scale it was painted at, and one carried through the
+   magnified start of the zoom is painted far too large and then dropped. */
+.desk-stage[data-idle] > i { will-change: transform; }
+/* The page is pinned at rest too, so a drag turns it with the monitor without repainting a whole
+   live site on every frame. During the zoom it is not pinned: it is being resized there, and has
+   to be repainted anyway. */
+.desk-stage[data-idle] .desk-stage__page { will-change: transform; }
+.desk-stage > i b { position: absolute; display: block; }
+/* The page is the glass. Its size is the viewport's while the camera is on it and the monitor's
+   shape at rest, so it reflows as the camera moves and the monitor never changes shape. */
+.desk-stage:not([data-view="flat"]) .desk-stage__page {
+  z-index: 2; width: 100vw; height: 100vh;
   overflow-y: var(--ds-page-overflow); overflow-anchor: none; scrollbar-width: none;
-  background: var(--ds-page-background);
-  transform: translate3d(-50%, calc(-50% + var(--ds-cy)), -38px) scale(var(--ds-k));
-  border-radius: 0; pointer-events: none;
-  transition: border-radius var(--ds-dur);
+  background: var(--ds-page-background); pointer-events: none;
 }
+/* over the room while it is painted, and a hair short of opaque so the browser does not skip
+   painting what it covers */
+.desk-stage[data-warm] .desk-stage__page { z-index: 4; opacity: 0.999; }
 .desk-stage:not([data-view="flat"]) .desk-stage__page::-webkit-scrollbar { display: none; }
-.desk-stage[data-view="in"] .desk-stage__page { border-radius: 0; }
-
-/* the page's own scrollbar is replaced by the stage's, so the document must not scroll under it */
-html[data-desk-stage-lock] { overflow: hidden; }
-
-
-.desk-stage__rig {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.desk-stage__controls { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
-.desk-stage[data-view="in"] .desk-stage__controls { visibility: hidden; }
-.desk-stage__lamp, .desk-stage__steam { position: absolute; left: 50%; top: 50%; }
-.desk-stage__lamp {
-  width: calc(84px * var(--ds-unit));
-  height: calc(120px * var(--ds-unit));
-  transform: translate3d(calc(252px * var(--ds-unit)), calc(10px * var(--ds-unit)), calc(-38px - 16px * var(--ds-unit)));
-  padding: 0;
-  border: 0;
-  background: transparent;
-  pointer-events: auto;
-  cursor: pointer;
-}
-.desk-stage__facet { position: absolute; inset: 0; }
-.desk-stage__steam {
-  margin-left: calc(228px * var(--ds-unit));
-  margin-top: calc(100px * var(--ds-unit));
-  width: 12px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse, var(--stage-lit), transparent 74%);
-  opacity: 0;
-}
-.desk-stage[data-view="out"][data-idle]:not([data-still]) .desk-stage__steam { animation: desk-steam 3.6s linear infinite; }
-.desk-stage__steam:nth-of-type(2) { animation-delay: -1.2s !important; }
-.desk-stage__steam:nth-of-type(3) { animation-delay: -2.4s !important; }
-@keyframes desk-steam {
-  15% { opacity: .7; }
-  to { transform: translate3d(8px, -44px, 25px) scale(1.8); opacity: 0; }
-}
-.desk-stage[data-fade] .desk-stage__world { transition: none; }
-.desk-stage[data-fade][data-view="out"]:not([data-native-fade]) { animation: desk-reveal 180ms ease-out; }
+.desk-stage[data-snap], .desk-stage[data-snap] * { transition: none !important; }
+.desk-stage[data-fade] > i, .desk-stage[data-fade] .desk-stage__page { transition: none; }
+.desk-stage[data-fade][data-view="out"]:not([data-native-fade]) > i { animation: desk-reveal 180ms ease-out; }
 @keyframes desk-reveal { from { opacity: 0; } }
+
+/* the page's own scrollbar is replaced by the stage's, so the document must not scroll under it.
+   The document also carries the backdrop: the stage paints nothing of its own. */
+html[data-desk-stage-lock] { overflow: hidden; }
+html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda5 !important; }
+
+/* soft ink: a thin line with a little bleed, like the painting's. It is always a plane of its own
+   laid over the surface it outlines, so a textured surface stays a single image. */
+.desk-stage > i[data-ink] { box-shadow: inset 0 0 0 1px var(--ds-ink), inset 0 0 3px var(--ds-ink-soft); }
+.desk-stage > i[data-ink="soft"] { box-shadow: inset 0 0 0 1px var(--ds-ink-soft), inset 0 0 4px var(--ds-ink-soft); }
+
+/* ---- the room ---------------------------------------------------------------------------- */
+[data-m="wall"] {
+  background:
+    radial-gradient(ellipse 30% 62% at 66% 42%, rgb(255 250 238 / 0.6), transparent 72%),
+    radial-gradient(ellipse 46% 60% at 44% 40%, rgb(255 248 236 / 0.28), transparent 75%),
+    radial-gradient(ellipse 60% 70% at 14% 80%, rgb(96 66 42 / 0.26), transparent 72%),
+    linear-gradient(180deg, rgb(96 70 50 / 0.1), transparent 30%, transparent 58%, rgb(96 66 42 / 0.2)),
+    linear-gradient(90deg, rgb(96 66 42 / 0.3), transparent 10%),
+    var(--ds-wall);
+}
+[data-m="wall-side"] {
+  background:
+    linear-gradient(90deg, rgb(96 62 38 / 0.26), transparent 42%, rgb(255 240 220 / 0.34) 76%, rgb(96 66 42 / 0.22)),
+    linear-gradient(180deg, rgb(96 70 50 / 0.1), transparent 30%, transparent 58%, rgb(96 66 42 / 0.2)),
+    var(--ds-wall-side);
+}
+[data-m="skirt"] { background: linear-gradient(180deg, #d2b088, #bd966b); box-shadow: inset 0 1px 0 var(--ds-ink), inset 0 3px 3px -2px var(--ds-ink-soft); }
+[data-m="floor"] { background-image: url("../assets/desk-stage/day/floor.webp"); }
+[data-m="rug"] { background: url("../assets/desk-stage/day/rug.webp") 0 0 / 100% 100%; }
+[data-m="pool"] { background: radial-gradient(closest-side, var(--ds-shade), transparent); }
+[data-m="pool-soft"] { background: radial-gradient(closest-side, rgb(58 36 22 / 0.34), transparent); }
+[data-m="shade-under"] { background: linear-gradient(180deg, rgb(48 30 18 / 0.3), rgb(48 30 18 / 0.1) 50%, transparent); }
+[data-m="shade-wall"] { background: linear-gradient(90deg, rgb(48 30 18 / 0.26), rgb(48 30 18 / 0.1) 45%, transparent); }
+[data-m="under-desk"] { background: linear-gradient(180deg, rgb(48 30 18 / 0.66) 50%, transparent); }
+[data-m="mon-cast"] { background: radial-gradient(closest-side, rgb(74 50 34 / 0.26), transparent); }
+/* the picture on the wall: the painted one, or the consumer's own image in the same frame */
+[data-m="picture"] { background-image: url("../assets/desk-stage/day/picture.webp"); }
+[data-m="pic-shadow"] { background: radial-gradient(closest-side, rgb(58 36 22 / 0.3) 55%, transparent); }
+[data-m="pic-frame"] { background: #f4eee2; border: 9px solid var(--ds-oak-dark); box-sizing: border-box; box-shadow: inset 0 0 0 1px var(--ds-ink); }
+[data-m="pic-image"] { background: center / cover no-repeat; }
+
+/* the window: the wall is cut open and the view sits far behind it, so it slides as the camera turns */
+[data-m="view"] {
+  background:
+    radial-gradient(ellipse 60% 14% at 50% 90%, rgb(150 176 122 / 0.9), transparent 80%),
+    radial-gradient(ellipse 40% 10% at 20% 86%, rgb(170 190 140 / 0.8), transparent 80%),
+    linear-gradient(180deg, #a9cfee, #cfe6f4 55%, #e3ecd2 82%, #bccf9f);
+}
+[data-m="cloud"] {
+  background:
+    radial-gradient(ellipse 30% 46% at 30% 58%, rgb(255 255 255 / 0.95), transparent 100%),
+    radial-gradient(ellipse 26% 54% at 52% 44%, rgb(255 255 255 / 0.95), transparent 100%),
+    radial-gradient(ellipse 28% 42% at 72% 60%, rgb(255 255 255 / 0.9), transparent 100%),
+    radial-gradient(ellipse 46% 26% at 50% 72%, rgb(255 255 255 / 0.8), transparent 100%);
+}
+[data-m="rug-shadow"] { background: radial-gradient(closest-side, rgb(58 36 22 / 0.42) 70%, transparent); }
+.desk-stage__spray { transform-origin: 50% 60%; }
+[data-m="bloom"] { background: radial-gradient(closest-side, rgb(255 252 240 / 0.34) 35%, rgb(255 250 236 / 0.16) 62%, transparent); }
+[data-m="glass"] { background: linear-gradient(120deg, rgb(255 255 255 / 0.26), transparent 42%); }
+[data-m="reveal"] { background: linear-gradient(90deg, #e2d6c4, #f6efe4); }
+[data-m="reveal-top"] { background: #cfc2ae; }
+[data-m="curtain"] {
+  background:
+    linear-gradient(180deg, rgb(120 100 80 / 0.22), transparent 4%, transparent 82%, rgb(120 100 80 / 0.16)),
+    linear-gradient(90deg,
+      rgb(255 255 255 / 0.2) 0, rgb(140 122 104 / 0.3) 7%, rgb(255 255 255 / 0.55) 15%, rgb(150 132 112 / 0.26) 27%,
+      rgb(255 255 255 / 0.5) 36%, rgb(140 122 104 / 0.32) 48%, rgb(255 255 255 / 0.6) 58%, rgb(150 132 112 / 0.24) 70%,
+      rgb(255 255 255 / 0.45) 80%, rgb(140 122 104 / 0.3) 91%, rgb(255 255 255 / 0.3) 100%),
+    linear-gradient(90deg, rgb(238 230 218 / 0.92), rgb(246 240 230 / 0.86));
+  clip-path: polygon(0 1.2%, 6% 0, 13% 1%, 21% 0, 30% 1.1%, 39% 0, 48% 1%, 57% 0, 66% 1.1%, 75% 0, 84% 1%, 92% 0, 100% 1.2%, 100% 99.2%, 91% 100%, 82% 99.3%, 72% 100%, 62% 99.2%, 52% 100%, 42% 99.3%, 32% 100%, 22% 99.2%, 12% 100%, 0 99.3%);
+}
+[data-m="rod"] { background: linear-gradient(180deg, var(--ds-oak-light), var(--ds-oak-dark)); border-radius: 7px; box-shadow: inset 0 0 0 1px var(--ds-ink-soft); }
+/* the small plants, drawn as the ivy is: heart leaves in two greens with a dark outline */
+[data-m="sprig"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 110 130'><g fill='none' stroke='%233d4a2c' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round'><path d='M55 128Q52 92 34 58M55 128Q60 96 80 66M56 108Q68 98 86 98'/></g><g stroke='%233d4a2c' stroke-opacity='.85' stroke-width='1.8' stroke-linejoin='round'><path d='M34 58C20 60 10 46 18 34C24 26 34 30 36 38C42 30 54 34 52 46C50 56 42 60 34 58Z' fill='%237f9a58'/><path d='M34 58C28 50 30 42 36 38' fill='none'/><path d='M80 66C66 64 60 50 70 40C76 34 86 38 86 46C94 40 104 48 100 58C96 68 88 70 80 66Z' fill='%2392ad68'/><path d='M80 66C78 56 80 50 86 46' fill='none'/><path d='M86 98C78 90 82 78 92 78C98 78 102 84 100 90C108 90 110 100 104 106C98 110 90 106 86 98Z' fill='%23a9bf7a'/><path d='M48 88C38 88 32 80 36 72C40 66 48 68 50 74C56 72 60 80 56 86C54 90 50 90 48 88Z' fill='%237f9a58'/></g></svg>"); }
+[data-m="soil"] { background: radial-gradient(closest-side, #5d4030 70%, #c98d62 74%); box-shadow: inset 0 0 0 1px var(--ds-ink); }
+
+/* ---- wood: one oak, lit differently by where the face looks --------------------------- */
+[data-m="oak-lit-v"] { background-image: url("../assets/desk-stage/day/oak-lit-v.webp"); }
+[data-m="oak-v"] { background-image: url("../assets/desk-stage/day/oak-v.webp"); }
+[data-m="oak-side-v"] { background-image: url("../assets/desk-stage/day/oak-side-v.webp"); }
+[data-m="oak"] { background-image: url("../assets/desk-stage/day/oak.webp"); }
+[data-m="oak-side"] { background-image: url("../assets/desk-stage/day/oak-side.webp"); }
+[data-m="oak-dark"] { background-image: url("../assets/desk-stage/day/oak-dark.webp"); }
+[data-m="oak-lit"] { background-image: url("../assets/desk-stage/day/oak-lit.webp"); }
+/* the wall cabinet's doors: the drawer fronts' oak, a seam, two inset panels and two pulls */
+[data-m="doors"] { background-image: url("../assets/desk-stage/day/doors.webp"); }
+[data-m="desk-top"] { background-image: url("../assets/desk-stage/day/desk-top.webp"); }
+[data-m="slab-front"] { background-image: url("../assets/desk-stage/day/slab-front.webp"); }
+[data-m="slab-side"] { background-image: url("../assets/desk-stage/day/slab-side.webp"); }
+[data-m="drawer-front"] { background-image: url("../assets/desk-stage/day/drawer-front.webp"); }
+[data-m="drawer-side"] { background-image: url("../assets/desk-stage/day/drawer-side.webp"); }
+[data-m="panel"] { background: linear-gradient(180deg, #3d2719, #543826 60%, #644530); box-shadow: inset 0 0 0 1px var(--ds-ink); }
+[data-m="shelf-back"] { background: linear-gradient(180deg, #4a3020, #5c3e2a); }
+[data-m="book"] {
+  position: absolute;
+  background: linear-gradient(90deg, rgb(40 26 16 / 0.34), transparent 16%, rgb(255 255 255 / 0.1) 46%, transparent 76%, rgb(40 26 16 / 0.3)), linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent 12%, transparent 88%, rgb(40 26 16 / 0.2)), var(--c);
+  border-radius: 2px 2px 0 0; box-shadow: inset 0 0 0 1px var(--ds-ink), inset 0 0 3px var(--ds-ink-soft);
+}
+[data-m="plant"] { background-image: url("../assets/desk-stage/day/plant.webp"); }
+/* a title lettered down a painted spine */
+.desk-stage__title {
+  writing-mode: vertical-rl; overflow: hidden; white-space: nowrap; text-overflow: clip;
+  font: 600 8px/13px var(--font-smooth); letter-spacing: 0.02em; text-align: start;
+}
+
+/* ---- the cat, asleep ------------------------------------------------------------------- */
+
+[data-m="cat-body"], [data-m="cat-head"], [data-m="cat-tail"] { inset: 0; background: 0 0 / 100% 100% no-repeat; }
+[data-m="cat-body"] { transform-origin: 50% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M44 146C28 100 64 54 134 50C206 46 246 86 240 146Z' fill='%235d5759' stroke='%233b3233' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><path d='M158 60C204 64 228 98 228 138' fill='none' stroke='%23767073' stroke-opacity='.5' stroke-width='5' stroke-linecap='round'/><path d='M122 144C132 114 156 104 184 110' fill='none' stroke='%233b3233' stroke-opacity='.35' stroke-width='2' stroke-linecap='round'/></svg>"); }
+[data-m="cat-head"] { transform-origin: 28% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M34 98L40 66L62 84Z M102 84L116 62L122 96Z' fill='%235d5759' stroke='%233b3233' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><ellipse cx='78' cy='114' rx='48' ry='32' fill='%235d5759' stroke='%233b3233' stroke-opacity='.75' stroke-width='2.2'/><path d='M55 116Q62 123 70 116M86 116Q93 123 101 116' fill='none' stroke='%232c2526' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/><path d='M75 127L78 130L81 127' fill='none' stroke='%232c2526' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round'/><path d='M44 124L18 120M44 130L20 136M112 124L136 119M112 130L134 136' stroke='%23d9d2cc' stroke-opacity='.55' stroke-width='1.1' stroke-linecap='round'/></svg>"); }
+[data-m="cat-tail"] { transform-origin: 82% 68%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M228 130C262 124 276 150 262 170C256 180 246 182 240 176' fill='none' stroke='%233b3233' stroke-opacity='.75' stroke-width='17' stroke-linecap='round'/><path d='M228 130C262 124 276 150 262 170C256 180 246 182 240 176' fill='none' stroke='%235d5759' stroke-width='13' stroke-linecap='round'/></svg>"); }
+
+/* ---- on the desk ------------------------------------------------------------------------- */
+[data-m="monitor"] { background-image: url("../assets/desk-stage/day/monitor.webp"); }
+[data-m="neck"] { background-image: url("../assets/desk-stage/day/neck.webp"); }
+[data-m="neck-css"] { background: linear-gradient(90deg, #cfcac3, #e4e0da 40%, #b5afa7); box-shadow: inset 0 0 0 1px rgb(74 60 52 / 0.35); }
+[data-m="screen-back"] { background: var(--ds-page-background); }
+[data-m="case-side"] { background: linear-gradient(90deg, var(--ds-case-side), #a49e96); box-shadow: inset 0 0 0 1px rgb(74 60 52 / 0.3); }
+[data-m="case-top"] { background: #e8e4de; box-shadow: inset 0 0 0 1px rgb(74 60 52 / 0.3); }
+[data-m="keys"] {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 21px, rgb(74 60 52 / 0.3) 21.5px 22.5px, transparent 23px),
+    repeating-linear-gradient(0deg, transparent 0 17px, rgb(74 60 52 / 0.3) 17.5px 18.5px, transparent 19px),
+    #f1eeea;
+  border-radius: 5px; box-shadow: inset 0 0 0 4px #e3dfd9, inset 0 0 0 5px rgb(74 60 52 / 0.4);
+}
+[data-m="white"] { background: linear-gradient(180deg, #f4f1ed, #d8d3cc); border-radius: 9px; box-shadow: inset 0 0 0 1px rgb(74 60 52 / 0.4); }
+[data-m="white-top"] { background: #f6f3ef; border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(74 60 52 / 0.35); }
+[data-m="pages"] { background: repeating-linear-gradient(180deg, #f1e9da 0 3px, #d9cdb8 3px 4px); box-shadow: inset 0 0 0 1px var(--ds-ink-soft); }
+[data-m="notepad"] {
+  background:
+    linear-gradient(90deg, transparent 22px, rgb(190 96 80 / 0.5) 22px 23px, transparent 23px),
+    repeating-linear-gradient(180deg, transparent 0 14px, rgb(96 120 150 / 0.4) 14px 15px),
+    radial-gradient(circle 3px at 10px 10px, rgb(74 60 52 / 0.5) 99%, transparent) 0 0 / 150px 19px,
+    #f7f2e6;
+  border-radius: 3px; box-shadow: inset 0 0 0 1px var(--ds-ink-soft);
+}
+[data-m="pen"] { background: linear-gradient(90deg, #3c342f 0 12%, #5b6f86 12% 86%, #d9cdb8 86% 94%, #3c342f 94%); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--ds-ink-soft); backface-visibility: visible; }
+[data-m="mug-handle"] { border: 8px solid #8d6f59; border-left-width: 0; border-radius: 0 18px 18px 0; box-sizing: border-box; box-shadow: 0 0 0 1px var(--ds-ink-soft), inset 0 0 0 1px var(--ds-ink-soft); }
+[data-m="coffee"] { background: radial-gradient(closest-side, #4a3023 76%, #8d6f59 80%); box-shadow: inset 0 0 0 1px var(--ds-ink); }
+[data-m="shade-in"] { background: radial-gradient(closest-side, #b59a6c 60%, #d9c59c 92%, #c9b189); }
+[data-m="shade-top"] { background: radial-gradient(closest-side, #7f6a4c 78%, #a08a66 84%, #d8c6a2 90%, #b59c74); box-shadow: inset 0 0 0 1px var(--ds-ink); }
+[data-m="chain"] { background: repeating-linear-gradient(180deg, #a08a66 0 3px, #6f5d42 3px 4px); border-radius: 0 0 3px 3px; }
+[data-m="brass-top"] { background: #d8bb8e; box-shadow: inset 0 0 0 1px var(--ds-ink-soft); }
+/* steam: three slow wisps that rise and thin out */
+.desk-stage__steam b {
+  inset: 0; opacity: 0; transform-origin: 50% 100%;
+  background: 0 0 / 100% 100% no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 150'><filter id='b'><feGaussianBlur stdDeviation='2.4'/></filter><g filter='url(%23b)' fill='none' stroke-linecap='round'><path d='M28 148C22 128 38 112 28 90C18 68 38 52 28 30C24 20 28 12 30 6' stroke='%23a8988a' stroke-opacity='.55' stroke-width='12'/><path d='M28 148C22 128 38 112 28 90C18 68 38 52 28 30C24 20 28 12 30 6' stroke='%23ffffff' stroke-width='7.5'/></g></svg>");
+}
+
+/* ---- the chair --------------------------------------------------------------------------- */
+[data-m="fabric"] { background-image: url("../assets/desk-stage/day/fabric.webp"); }
+/* the light on a cushion, and the bulge of the back: planes of their own over the fabric, so the fabric stays a single image */
+[data-m="fabric-light"] { background: radial-gradient(ellipse 75% 70% at 60% 42%, rgb(255 240 214 / 0.46), transparent 80%), linear-gradient(rgb(255 236 206 / 0.22), rgb(255 236 206 / 0.22)), radial-gradient(ellipse 80% 80% at 50% 50%, transparent 60%, rgb(58 36 22 / 0.28)); }
+[data-m="back-light"] { background: radial-gradient(ellipse 62% 56% at 56% 40%, rgb(255 240 214 / 0.3), transparent 78%), radial-gradient(ellipse 72% 68% at 50% 50%, transparent 62%, rgb(48 30 18 / 0.34)), linear-gradient(105deg, transparent 60%, rgb(48 30 18 / 0.16)); box-shadow: inset 0 0 0 1.5px var(--ds-ink); }
+[data-m="caster"] { background: radial-gradient(ellipse 60% 50% at 40% 34%, #8a7562, #55443a 55%, #2f241d 88%); border-radius: 46% / 50%; box-shadow: inset 0 0 0 1px var(--ds-ink); }
+[data-m="caster-fork"] { background: linear-gradient(180deg, #b3a392, #7d6e5f); border-radius: 12px 12px 4px 4px; box-shadow: inset 0 0 0 1px var(--ds-ink-soft); }
+[data-m="books"] { background-image: url("../assets/desk-stage/day/books.webp"); }
+/* The chair stands between the camera and the screen. It is clear while the camera is on the
+   screen and returns once the camera has passed it. */
+.desk-stage > i[data-part="chair"] { transition: opacity 0.45s linear 0.5s; }
+.desk-stage[data-view="in"] > i[data-part="chair"] { opacity: 0; transition: opacity 0.28s linear; }
+
+/* ---- the lamp: the one control in the scene --------------------------------------------- */
+.desk-stage > i[data-part="lamp"] { pointer-events: auto; cursor: pointer; }
+[data-m="glow"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(255 214 150 / 0.75), transparent); opacity: 0; transition: opacity 0.7s; }
+
+/* ---- life, only at rest: steam, a sleeping cat, leaves outside ------------------------- */
+.desk-stage[data-view="out"][data-idle]:not([data-still]) .desk-stage__steam b { animation: desk-steam 4.5s linear infinite; }
+.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cat-body"] { animation: desk-breathe 3.8s ease-in-out infinite; }
+.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cat-head"] { animation: desk-nod 3.8s ease-in-out infinite; }
+.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cat-tail"] { animation: desk-tail 5.2s ease-in-out infinite; }
+.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cloud"] { animation: desk-cloud linear infinite alternate; }
+.desk-stage[data-view="out"][data-idle]:not([data-still]) .desk-stage__spray { animation-name: desk-rustle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate; }
+.desk-stage[data-still] .desk-stage__steam b { opacity: 0.45; }   /* a still wisp, so the mug is not left cold */
+@keyframes desk-steam {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.45, 0.2); }
+  14% { opacity: 0.9; }
+  60% { opacity: 0.6; }
+  100% { opacity: 0; transform: translate3d(var(--drift, 0px), -26px, 0) scale(1.2, 1.05); }
+}
+@keyframes desk-breathe { 50% { transform: scale(1.02, 1.075); } }
+@keyframes desk-nod { 50% { transform: translateY(-2px) rotate(-0.8deg); } }
+@keyframes desk-tail {
+  0%, 100% { transform: rotate(0deg); }
+  18% { transform: rotate(11deg); }
+  36% { transform: rotate(-9deg); }
+  52% { transform: rotate(7deg); }
+  68% { transform: rotate(-4deg); }
+  84% { transform: rotate(2deg); }
+}
+@keyframes desk-cloud { from { transform: translateX(-26px); } to { transform: translateX(34px); } }
+@keyframes desk-rustle { from { transform: rotate(-2.2deg) translate(-4px, 1px); } to { transform: rotate(2.4deg) translate(5px, -2px); } }
+
+/* ---- night, provisional. The day palette dimmed and the lamp lit, so the lamp has something to
+   do while the painted night room waits for the day review. Replace, do not tune. ------------ */
+:root[data-color-scheme="dark"][data-desk-stage-lock], :root[data-color-scheme="dark"][data-desk-stage-lock] body { background: #4b4252 !important; }
+:root[data-color-scheme="dark"] .desk-stage > i:not([data-lit]) { filter: brightness(0.44) saturate(0.8) hue-rotate(-12deg); }
+:root[data-color-scheme="dark"] .desk-stage > i[data-m="view"] { filter: brightness(0.16) saturate(0.7) hue-rotate(40deg); }
+:root[data-color-scheme="dark"] .desk-stage > i[data-m="glow"] { opacity: 1; }
 
 html:not([data-desk-stage-support="on"]) [data-desk-stage-toggle] { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .desk-stage__world, .desk-stage__page { transition-duration: 0.01s !important; }
-  .desk-stage__steam { animation: none !important; }
+  /* nothing eases: the script places the camera in one step, and a transition here, however short,
+     can be caught at its first frame and leave the page full size over the room */
+  .desk-stage > i, .desk-stage__page { transition: none !important; }
+  .desk-stage > i b { animation: none !important; }
 }

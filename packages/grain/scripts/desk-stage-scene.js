@@ -1,180 +1,681 @@
-import { mountDesk } from "./desk-stage-webgl.js";
+// grain/scripts/desk-stage-scene.js: the Desk Stage scene, loaded on the first Desk view click.
+//
+// The room is CSS 3D with a fixed draw order. Every surface is a plane that carries the camera
+// transform itself and is appended back to front, so the browser never has to sort planes by
+// depth. That sort is what dropped pieces of the wall when the camera turned: with a few hundred
+// planes in one 3D context Chrome splits them against each other and loses fragments. The orbit
+// is shallow, so one back to front order is right for every angle the camera can reach.
+//
+// World units: one unit is one pixel of the painted reference at the desk's front edge. x runs
+// right along the desk and is 0 at the desk's front right corner, y runs down and is 0 at eye
+// level, z runs out of the back wall toward the room and is 0 at the desk's front.
+//
+// The camera was fitted to the reference: a long lens (focal length 2660 units for a frame 2000
+// wide), the room turned 11 degrees so its right end is nearer, eye level 650 above the floor.
 
+const FRAME = { w: 2000, h: 1493, cy: 780, focal: 2660, maxW: 3100, shiftX: 40 };
+const REST = { yaw: -11, x: 870 };                 // the world origin sits 870 units right of the lens axis
+const FLOOR = 650, WALL = -620, LEFT = -1881, RIGHT = 1700, CEIL = -1500;
+const DESK = { x0: -1392, x1: 10, top: 218, slab: 40, back: -440, front: 12 };   // its left end stops where the bookshelf stands
+const SCREEN = { x: -754, y: -96, z: -288, w: 480, h: 300 };   // the monitor's glass: one fixed shape
+const CHAIR = { x: -990, z: -30, yaw: -25 };
+// the chair back's outline, read off the reference: 250 by 352
+const CHAIR_BACK = [[28,15],[60,6],[118,2],[170,4],[204,16],[226,40],[238,84],[245,154],[246,244],[242,294],[230,326],[200,343],[138,348],[78,345],[40,332],[20,300],[10,244],[5,144],[6,74],[14,38]];
+const LIGHT = norm([0.55, -0.62, 0.56]);            // from the window: right, above, in front
+const ART = ["oak", "oak-v", "oak-side", "oak-side-v", "oak-dark", "oak-lit", "oak-lit-v", "desk-top", "floor", "doors", "monitor", "neck",
+  "rug", "slab-front", "slab-side", "drawer-front", "drawer-side", "picture", "plant", "books", "fabric"];
+function norm(v) { const l = Math.hypot(...v); return v.map((n) => n / l); }
+
+// ---- building blocks -------------------------------------------------------------------------
+const px = (n) => Math.round(n * 100) / 100 + "px";
+function el(tag, attrs = {}, css = "") {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (css) n.style.cssText = css;
+  return n;
+}
+const T = (x, y, z) => `translate3d(${px(x)},${px(y)},${px(z)})`;
+const facing = {
+  front: (x, y, z) => T(x, y, z),                               // faces the room, grows right and down
+  right: (x, y, zFront) => `${T(x, y, zFront)} rotateY(90deg)`,   // faces right, grows back from zFront
+  left: (x, y, zBack) => `${T(x, y, zBack)} rotateY(-90deg)`,     // faces left, grows forward from zBack
+  top: (x, y, zBack) => `${T(x, y, zBack)} rotateX(90deg)`,       // faces up, grows right and forward
+  under: (x, y, zFront) => `${T(x, y, zFront)} rotateX(-90deg)`,  // faces down, grows right and back
+  camera: (x, y, z) => `${T(x, y, z)} rotateY(${turn}deg)`,       // a card turned to the resting camera
+};
+
+// The scene is a flat list of planes. `scope` adds a transform in front of every plane built
+// inside it (the chair's own turn, a slab lying flat) and marks them, since there are no groups.
+let planes = [], prefix = "", marks = {}, turn = -REST.yaw;   // turn: what faces a card to the camera in the scope being built
+
+// Every plane is painted smaller than it is placed, then scaled back up. A plane is its own layer,
+// and the browser keeps each layer at the full resolution of its CSS size, though the camera shows
+// the room at about half that. The surplus added up to more layer memory than a visible Chrome
+// window would hold: it threw painted tiles away and repainted them, a blank frame each time.
+// CSS zoom shrinks everything a plane is drawn with at once (borders, gradients, type). Chrome
+// zooms the lengths inside a transform as well, so those are divided back; a browser that does not
+// behave that way is left at full size.
+let Z = 1;
+function probeZoom(scale) {
+  const d = el("div", {}, "position:fixed;left:100px;top:0;width:10px;height:10px;zoom:0.5;transform:translate3d(100px,0,0);visibility:hidden");
+  document.body.append(d);
+  const left = d.getBoundingClientRect().left;
+  d.remove();
+  Z = Math.abs(left - 100) < 1 ? Math.round(Math.min(1, Math.max(0.4, scale * 1.1)) * 100) / 100 : 1;
+}
+const unzoom = (transform) => (Z === 1 ? transform : transform.replace(/(-?[\d.]+)px/g, (_, v) => px(v / Z)));
+function scope(at, attrs, build) {
+  const was = [prefix, marks];
+  prefix += at + " "; marks = { ...marks, ...attrs };
+  build();
+  [prefix, marks] = was;
+}
+// a plane: w by h, its top left corner carried by `at`. Returned so a caller can add children,
+// which paint inside the plane and so can never fight it for depth.
+function plane(m, w, h, at, css = "", attrs = {}) {
+  const { "data-ink": ink, ...rest } = attrs;
+  const n = el("i", { ...(m ? { "data-m": m } : {}), ...marks, ...rest }, `width:${px(w)};height:${px(h)};zoom:${Z};${css}`);
+  n.at = unzoom(prefix + at) + ` scale(${1 / Z})`;      // where it stands in the world; the camera is written in front of this
+  planes.push(n);
+  // an outline is a plane of its own over the surface, so a textured surface stays a single image
+  if (ink !== undefined) plane("", w, h, at, css.includes("border-radius") ? css : "").setAttribute("data-ink", ink);
+  return n;
+}
+// a plane painted at 1/q of its size and scaled back up: for soft surfaces, where the saving in
+// layer memory is large and the loss in sharpness cannot be seen
+const soft = (q, m, w, h, at, css, attrs) => plane(m, w / q, h / q, `${at} scale(${q})`, css, attrs);
+const child = (parent, m, css, attrs = {}) => parent.appendChild(el("b", { ...(m ? { "data-m": m } : {}), ...attrs }, css));
+
+// a box from its back top left corner. `faces` maps a face letter to [material, css, attrs].
+function box(x, y, z, w, h, d, faces) {
+  const add = (key, w2, h2, at) => { if (faces[key]) { const [m, css, a] = [].concat(faces[key]); plane(m, w2, h2, at, css, a); } };
+  add("l", d, h, facing.left(x, y, z));
+  add("t", w, d, facing.top(x, y, z));
+  add("r", d, h, facing.right(x + w, y, z + d));
+  add("f", w, h, facing.front(x, y, z + d));
+}
+
+const rgb = (c, light = 1) => `rgb(${c.map((v) => Math.round(Math.min(255, v * light))).join(" ")})`;
+const lit = (n) => 0.62 + 0.44 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+
+// A round thing standing on (x, yBase, z): one card turned to the camera, shaded across its width.
+// A cylinder looks the same from every side, so under a shallow orbit the card is the cylinder,
+// with no facets to see. A disc closes the top where the camera looks down on it.
+function tube(x, yBase, z, o) {
+  const { rt, rb, h } = o, wide = Math.max(rt, rb), top = ((1 - rt / wide) / 2) * 100, bottom = ((1 - rb / wide) / 2) * 100, [dark, mid, light] = o.tones;
+  plane(o.m || "", wide * 2, h, `${facing.camera(x, yBase - h, z)} translateX(${px(-wide)})`,
+    `background:${o.over || ""}linear-gradient(90deg,var(--ds-ink-soft) 0,${dark} 2.5%,${mid} 22%,${light} 62%,${mid} 86%,${dark} 97.5%,var(--ds-ink-soft) 100%);` +
+    (rt === rb ? `border-radius:0 0 50% 50% / 0 0 ${px(rb * 0.14)} ${px(rb * 0.14)};` : `clip-path:polygon(${top}% 0,${100 - top}% 0,${100 - bottom}% 100%,${bottom}% 100%);`) + (o.css || ""), o.attrs);
+  if (o.cap) plane(o.cap, rt * 2, rt * 2, facing.top(x - rt, yBase - h, z - rt), "border-radius:50%", o.attrs);
+}
+
+// A round body with real depth, standing on (x, yBase, z): N facets around the axis, each a strip
+// leaning to the cone's slope and shaded from one of its edges to the other, so the facets read
+// as one curved surface. Unlike a card, it turns: a line down each facet slides round with the camera.
+function cone(x, yBase, z, o) {
+  const { rt, rb, h, N, tone } = o, wb = 2 * rb * Math.tan(Math.PI / N) * 1.03, slant = Math.hypot(h, rb - rt);
+  const tilt = (Math.atan2(rb - rt, h) * 180) / Math.PI, inset = ((1 - rt / rb) / 2) * 100;
+  const shade = (deg) => { const r = (deg * Math.PI) / 180; return tone(lit([Math.sin(r), -0.2, Math.cos(r)])); };
+  for (let i = 0; i < N; i++) {
+    const a = (i * 360) / N, half = 180 / N;
+    if (Math.cos(((a + REST.yaw) * Math.PI) / 180) < -0.3) continue;      // the far side: no camera angle reaches it
+    plane(o.m || "", wb, slant, `${T(x, yBase, z)} rotateY(${a}deg) translateZ(${px(rb)}) rotateX(${tilt}deg) translate(${px(-wb / 2)},${px(-slant)})`,
+      `clip-path:polygon(${inset}% 0,${100 - inset}% 0,100% ${o.hem ? 96 : 100}%,50% 100%,0 ${o.hem ? 96 : 100}%);background:${o.over || ""}linear-gradient(90deg,${shade(a - half)},${shade(a + half)})`, o.attrs);
+  }
+}
+
+// The rim of an outline pushed back by `depth`: one strip per edge, shaded from one corner's
+// light to the next, so a curve built from short edges reads as one smooth surface.
+function rim(points, depth, colorOf, css = "") {
+  const N = points.length, edge = (i) => { const p = points[i], q = points[(i + 1) % N], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy); return [dy / l, -dx / l, l, Math.atan2(dy, dx)]; };
+  const corner = (i) => { const a = edge((i + N - 1) % N), b = edge(i); return norm([a[0] + b[0], a[1] + b[1]]); };
+  points.forEach((p, i) => {
+    const [, , len, angle] = edge(i);
+    plane("", len + 0.9, depth, `${T(p[0], p[1], -depth)} rotateZ(${angle}rad) rotateX(90deg)`, `background:linear-gradient(90deg,${colorOf(corner(i))},${colorOf(corner((i + 1) % N))});${css}`);
+  });
+}
+const polygon = (points, x0, y0) => `polygon(${points.map(([x, y]) => `${px(x - x0)} ${px(y - y0)}`).join(",")})`;
+const bounds = (points) => { const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
+function roundRect(w, h, r, seg = 6) {
+  const pts = [], corner = (cx, cy, a0) => { for (let i = 0; i <= seg; i++) { const a = a0 + (i / seg) * Math.PI / 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+  corner(w / 2 - r, -h / 2 + r, -Math.PI / 2); corner(w / 2 - r, h / 2 - r, 0);
+  corner(-w / 2 + r, h / 2 - r, Math.PI / 2); corner(-w / 2 + r, -h / 2 + r, Math.PI);
+  return pts;
+}
+// a closed outline passed through its points as a smooth curve (Catmull-Rom), `per` steps a side
+function smooth(points, per = 3) {
+  const N = points.length, out = [];
+  for (let i = 0; i < N; i++) {
+    const [p0, p1, p2, p3] = [points[(i + N - 1) % N], points[i], points[(i + 1) % N], points[(i + 2) % N]];
+    for (let s = 0; s < per; s++) {
+      const t = s / per, f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  return out;
+}
+
+// small seeded random, so a rebuilt scene is the same scene
+function seeded(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+const svg = (w, h, body) => `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'>${body}</svg>`)}")`;
+
+// a spray of leaves: each one a leaf shape with a midrib side lit, close enough to read as leaves
+function foliage(seed, w, h, count) {
+  const r = seeded(seed), tones = ["#5f7f50", "#6f9160", "#82a36c", "#9ab682", "#b3c996", "#557348"];
+  let body = `<filter id='b'><feGaussianBlur stdDeviation='0.7'/></filter><g filter='url(#b)' stroke='#3f5236' stroke-opacity='.35' stroke-width='.8'>`;
+  for (let i = 0; i < count; i++) {
+    const a = r() * 6.28, d = Math.pow(r(), 0.62), x = w / 2 + Math.cos(a) * d * w * 0.4, y = h / 2 + Math.sin(a) * d * h * 0.38, l = 20 + r() * 20, t = l * (0.32 + r() * 0.12);
+    body += `<path d='M0 0Q${(l / 2).toFixed(1)} ${(-t).toFixed(1)} ${l.toFixed(1)} 0Q${(l / 2).toFixed(1)} ${t.toFixed(1)} 0 0Z' transform='translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(r() * 360).toFixed(0)})' fill='${tones[(r() * tones.length) | 0]}'/>`;
+  }
+  return svg(w, h, body + "</g>");
+}
+// the tree outside: a trunk at the right of the view and limbs reaching across it
+const TREE = svg(1700, 1500, `<filter id='b'><feGaussianBlur stdDeviation='1.6'/></filter><g filter='url(#b)' fill='none' stroke='#6b5341' stroke-linecap='round'><path d='M1300 1500C1280 1150 1250 930 1190 650' stroke-width='56'/><path d='M1248 960C1120 880 980 800 850 730' stroke-width='26'/><path d='M1210 770C1110 640 1000 520 890 440' stroke-width='22'/><path d='M1190 650C1230 520 1290 400 1330 290' stroke-width='24'/><path d='M1226 850C1330 760 1420 690 1510 620' stroke-width='20'/><path d='M1000 815C930 720 800 640 700 580' stroke-width='14'/><path d='M1270 470C1340 440 1400 440 1450 450' stroke-width='12'/></g>`);
+const SPRAYS = [[850, 700], [900, 430], [1330, 290], [1510, 600], [1080, 560], [1190, 850], [700, 560], [1420, 440], [1010, 320], [1250, 620]];
+// the string of lights along the wall, unlit by day: a wire in four swags and a bulb every hand's width
+function lights() {
+  const pegs = [[6, 150], [10, 34], [330, 16], [720, 6], [1080, 24], [1394, 10]];
+  let wire = `M${pegs[0][0]} ${pegs[0][1]}`, bulbs = "";
+  for (let i = 0; i < pegs.length - 1; i++) {
+    const [x0, y0] = pegs[i], [x1, y1] = pegs[i + 1], sag = i === 0 ? 0 : 92, cx = (x0 + x1) / 2 + (i === 0 ? 14 : 0), cy = (y0 + y1) / 2 + sag * 2;
+    wire += `Q${cx} ${cy} ${x1} ${y1}`;
+    for (let t = i === 0 ? 0.3 : 0.12; t < 0.95; t += i === 0 ? 0.36 : 0.19) {
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1;
+      bulbs += `<rect x='${(x - 2.6).toFixed(1)}' y='${(y + 1).toFixed(1)}' width='5.2' height='5' rx='1' fill='#8a7f72'/><ellipse cx='${x.toFixed(1)}' cy='${(y + 13).toFixed(1)}' rx='5.6' ry='7.6' fill='#f3ead9' stroke='#4a3222' stroke-opacity='.55' stroke-width='1.1'/><path d='M${(x - 2).toFixed(1)} ${(y + 10).toFixed(1)}q-1.6 3 0 6' fill='none' stroke='#fff' stroke-opacity='.8' stroke-width='1'/>`;
+    }
+  }
+  return svg(1400, 240, `<path d='${wire}' fill='none' stroke='#6a5c50' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round'/>${pegs.slice(1).map(([x, y]) => `<circle cx='${x}' cy='${y}' r='3.2' fill='#6a5c50'/>`).join("")}${bulbs}`);
+}
+
+// ---- the room ------------------------------------------------------------------------------
+const WIN = { x0: -215, x1: 455, y0: -660, y1: 124, deep: 34 };
+
+function buildRoom(config) {
+  const W = RIGHT - LEFT, H = FLOOR - CEIL, hw = WIN.x1 - WIN.x0, hh = WIN.y1 - WIN.y0;
+  // outside: sky and a far hedge, then a tree whose sprays sway. It sits far behind the wall, so
+  // it slides across the panes as the camera turns.
+  const vx = WIN.x0 - 420, vy = WIN.y0 - 330, vz = WALL - 760;
+  soft(3, "view", 1700, 1500, facing.front(vx, vy, vz));
+  // clouds, far off and slow
+  [[420, 300, 520, 180, 80], [860, 210, 600, 200, 110], [640, 600, 460, 150, 95]].forEach(([cx, cy, w, h, secs], i) => {
+    child(soft(3, "", w, h, facing.front(vx + cx, vy + cy, vz)), "cloud", `inset:0;animation-duration:${secs}s;animation-delay:${-i * 30}s`);
+  });
+  soft(2, "", 1700, 1500, facing.front(vx, vy, vz), `background-image:${TREE}`);
+  // every spray of leaves is a plane of its own with one moving layer inside it, so it rustles apart from the rest
+  SPRAYS.forEach(([cx, cy], i) => {
+    const w = 430, h = 340, spray = plane("", w, h, facing.front(vx + cx - w / 2, vy + cy - h / 2, vz));
+    child(spray, "", `inset:0;background:${foliage(21 + i, w, h, 150)} 0 0/100% 100%;animation-duration:${4.2 + (i % 4) * 0.9}s;animation-delay:${-i * 1.1}s`, { class: "desk-stage__spray" });
+  });
+  // The walls and the floor are soft surfaces, so they are painted small and scaled up. At full
+  // size these four planes alone outran the browser's layer memory, and it kept throwing their
+  // tiles away and repainting them mid-drag: that was the flashing. What lies on them (the rug,
+  // the picture, a shadow) is its own plane drawn straight after, so it keeps its detail and,
+  // with a fixed draw order, can never fight the surface for depth.
+  soft(4, "wall", W, H, facing.front(LEFT, CEIL, WALL), `clip-path:path(evenodd,"M0 0H${W / 4}V${H / 4}H0Z M${(WIN.x0 - LEFT) / 4} ${(WIN.y0 - CEIL) / 4}h${hw / 4}v${hh / 4}h${-hw / 4}Z")`);
+  plane("skirt", W, 40, facing.front(LEFT, FLOOR - 40, WALL));
+  soft(4, "pool-soft", 520, 900, facing.front(-1930, -230, WALL));
+  plane("", 1400, 240, facing.front(-1836, -640, WALL), `background-image:${lights()}`);
+  soft(4, "mon-cast", SCREEN.w + 240, SCREEN.h + 250, facing.front(SCREEN.x - SCREEN.w / 2 - 210, SCREEN.y - SCREEN.h / 2 - 70, WALL));
+  soft(4, "pic-shadow", 190, 230, facing.front(-1392, -306, WALL));
+  if (config.picture) {      // the consumer's own image, in a frame built to match
+    plane("pic-frame", 139, 188, facing.front(-1356, -299, WALL));
+    plane("pic-image", 121, 170, facing.front(-1347, -290, WALL), `background-image:url("${config.picture}")`);
+  } else plane("picture", 139, 188, facing.front(-1356, -299, WALL));
+  soft(4, "wall-side", 1520, H, facing.right(LEFT, CEIL, 900));
+  plane("skirt", 1520, 40, facing.right(LEFT, FLOOR - 40, 900));
+  soft(4, "floor", W, 1520, facing.top(LEFT, FLOOR, WALL));
+  soft(4, "under-desk", DESK.x1 - DESK.x0 - 20, 560, facing.top(DESK.x0 + 10, FLOOR, DESK.back - 60));
+  soft(6, "rug-shadow", 1900, 960, facing.top(-1880, FLOOR, -420));
+  soft(2, "rug", 1760, 840, facing.top(-1866, FLOOR, -360));
+  soft(2, "rug", 1760, 840, facing.top(-1866, FLOOR - 9, -360));
+  soft(4, "pool", 560, 380, facing.top(CHAIR.x - 290, FLOOR - 10, CHAIR.z - 190));
+  // the window: reveals, a recessed frame, the sill, the curtain and its rod
+  plane("reveal", WIN.deep, hh, facing.left(WIN.x1, WIN.y0, WALL - WIN.deep));
+  plane("reveal-top", hw, WIN.deep, facing.under(WIN.x0, WIN.y0, WALL));
+  // the frame, in the same oak as the desk: four rails and three bars, each its own piece of wood
+  const fz = WALL - WIN.deep, rail = 30, bar = 22;
+  plane("glass", hw, hh, facing.front(WIN.x0, WIN.y0, fz));
+  for (const [m, fx, fy, fw, fh] of [["oak-lit-v", WIN.x0 + hw / 2 - bar / 2, WIN.y0, bar, hh], ["oak-lit", WIN.x0, WIN.y0 + hh * 0.36 - bar / 2, hw, bar], ["oak-lit", WIN.x0, WIN.y0 + hh * 0.68 - bar / 2, hw, bar],
+    ["oak-lit", WIN.x0, WIN.y0, hw, rail], ["oak-lit", WIN.x0, WIN.y1 - rail, hw, rail], ["oak-lit-v", WIN.x0, WIN.y0, rail, hh], ["oak-lit-v", WIN.x1 - rail, WIN.y0, rail, hh]]) plane(m, fw, fh, facing.front(fx, fy, fz), "", { "data-ink": "soft" });
+  box(WIN.x0 - 22, WIN.y1, WALL - WIN.deep, hw + 44, 22, WIN.deep + 30, { t: ["oak-lit", "", { "data-ink": "soft" }], f: ["oak-lit", "", { "data-ink": "" }] });
+  sprig(WIN.x0 + 360, WIN.y1, WALL - 16, 0.9);
+  soft(5, "bloom", hw + 420, hh + 420, facing.front(WIN.x0 - 210, WIN.y0 - 210, WALL + 6));     // daylight spilling past the frame
+  plane("curtain", 178, 1010, facing.front(-400, -702, WALL + 20));
+  plane("rod", 1000, 14, facing.front(-412, -712, WALL + 22));
+  // the wall cabinet: the desk's own oak, two doors and their pulls
+  soft(4, "shade-under", 550, 230, facing.right(LEFT, -330, 850));             // what it shades on the wall beneath it
+  plane("oak-side", 140, 550, facing.under(LEFT, -330, 850), "", { "data-ink": "" });
+  soft(2, "doors", 550, 970, facing.right(LEFT + 140, -1300, 850));
+  plane("oak-side-v", 140, 970, facing.front(LEFT, -1300, 850), "", { "data-ink": "" });
+}
+
+// a small plant with real depth: a round pot and three leaf cards crossed on one stem
+function sprig(x, yBase, z, scale) {
+  const s = scale;
+  [0, 62, 124].forEach((turn) => plane("sprig", 110 * s, 130 * s, `${T(x, yBase - 160 * s, z)} rotateY(${turn + 12}deg) translateX(${px(-55 * s)})`, "backface-visibility:visible"));
+  tube(x, yBase, z, { rt: 26 * s, rb: 19 * s, h: 38 * s, tones: ["#a9714d", "#c98d62", "#dfa878"], cap: "soil" });
+}
+
+function buildShelf(config) {
+  // beside the desk's left end, not behind it: a little out from the corner, its front level with the middle of the desk
+  const x = -1740, w = 333, top = -190, h = FLOOR - top, z = -250, depth = 190, side = 24, set = 30, board = 18, inner = w - side * 2;
+  const paint = ["#7b8a6f", "#c98a5a", "#d9cfb8", "#5f6b7c", "#c9a24f", "#8d6249", "#a9b08c", "#e3d9c3", "#6e7f73", "#b5714c", "#77806a", "#a18474"];
+  const r = seeded(97), shelves = [0, 213, 404, 604, 805], rows = [];
+  plane("oak", w, depth, facing.top(x, top, z - depth), "", { "data-ink": "soft" });
+  plane("oak-side-v", depth, h, facing.right(x + w, top, z), "", { "data-ink": "" });
+  soft(3, "shelf-back", inner, h, facing.front(x + side, top, z - depth + 14));
+  plane("oak-dark", depth - 14, h, facing.right(x + side, top, z));               // the left panel's inner face
+  // each shelf: its lit top, then the books standing on it, a little back from the front edge
+  for (let row = 0; row < shelves.length - 1; row++) {
+    const floor = top + shelves[row + 1], room = shelves[row + 1] - shelves[row] - board;
+    plane("oak-lit", inner, depth - 14, facing.top(x + side, floor, z - depth + 14));
+    rows.push([plane("", inner, room, facing.front(x + side, floor - room, z - set)), room]);
+  }
+  // Every book on the shelf is a title from the reading list, so the shelf is filled when the list
+  // arrives (usually before the room shows) and never holds the room up. A shelf of books is one
+  // plane with the books as its children: they share a depth, so they share a layer.
+  config.books.then((list) => {
+    const titles = list.length ? list : Array.from({ length: 14 }, () => ""), per = Math.ceil(titles.length / rows.length);
+    rows.forEach(([shelf, room], row) => {
+      const mine = titles.slice(row * per, (row + 1) * per), bw = Math.max(26, Math.min(46, Math.floor((inner - 22) / Math.max(mine.length, 1)) - 2));
+      let bx = 5 + r() * 8;
+      mine.forEach((title, i) => {
+        const w2 = bw - Math.round(r() * 6), bh = Math.round(room * (0.74 + r() * 0.22)), color = paint[(row * per + i * 5 + ((r() * 3) | 0)) % paint.length], pale = parseInt(color.slice(1, 3), 16) > 170;
+        const book = child(shelf, "book", `left:${bx}px;bottom:0;width:${w2}px;height:${bh}px;--c:${color}`);
+        if (title) book.appendChild(el("b", { class: "desk-stage__title" }, `left:${(w2 - 14) / 2}px;top:8px;width:14px;height:${bh - 16}px;color:${pale ? "rgb(58 38 26/.82)" : "rgb(250 244 232/.9)"}`)).textContent = title;
+        bx += w2 + 1.5;
+      });
+    });
+  });
+  // the frame, over the books: shelf edges and the two side panels
+  for (const y of shelves) plane("oak", inner, board, facing.front(x + side, top + y, z), "", { "data-ink": "soft" });
+  plane("oak-v", side, h, facing.front(x, top, z), "", { "data-ink": "soft" });
+  plane("oak-v", side, h, facing.front(x + w - side, top, z), "", { "data-ink": "soft" });
+  plane("plant", 313, 753, facing.front(x - 177, top - 164, z + 1.5));
+  // the cat, asleep on the shelf: the body breathes and the tail swings off the edge
+  const cat = plane("", 280, 190, facing.front(x + 60, top - 146, z - 80), "", { "data-part": "cat" });
+  child(cat, "cat-tail", "");
+  child(cat, "cat-body", "");
+  child(cat, "cat-head", "");
+}
+
+function buildDesk() {
+  const w = DESK.x1 - DESK.x0, d = DESK.front - DESK.back, under = DESK.top + DESK.slab, legH = FLOOR - under;
+  const leg = (z) => box(DESK.x0 + 10, under, z, 60, legH, 60, { r: ["oak-side-v", "", { "data-ink": "" }], f: ["oak-v", "", { "data-ink": "" }] });
+  leg(DESK.back);
+  soft(3, "panel", w - 590, 200, facing.front(DESK.x0 + 70, under, DESK.back + 20));
+  plane("oak-dark", 430, legH, facing.left(-510, under, -430), "", { "data-ink": "" });   // the case's inner side, which a turn reveals
+  leg(-60);
+  soft(2, "desk-top", w, d, facing.top(DESK.x0, DESK.top, DESK.back), "", { "data-ink": "soft" });
+  plane("slab-side", d, DESK.slab, facing.right(DESK.x1, DESK.top, DESK.front), "", { "data-ink": "" });
+  plane("drawer-side", 430, legH, facing.right(0, under, 0));
+  plane("drawer-front", 510, legH, facing.front(-510, under, 0));
+  plane("slab-front", w, DESK.slab, facing.front(DESK.x0, DESK.top, DESK.front), "", { "data-ink": "" });
+}
+
+// the monitor: the housing as the reference paints it, with the glass cut out of the paint and a
+// real rim behind it, on the painted neck
+function buildMonitor() {
+  const sx = SCREEN.w / 391, sy = SCREEN.h / 243, w = 439 * sx, h = 326 * sy, d = 24;
+  const x = SCREEN.x - SCREEN.w / 2 - 19 * sx, y = SCREEN.y - SCREEN.h / 2 - 18 * sy, zFront = SCREEN.z;
+  box(SCREEN.x - 112, DESK.top - 8, zFront - 98, 224, 8, 126, { t: ["case-top", "border-radius:9px"], r: ["case-side"], f: ["neck-css", "border-radius:3px"] });
+  box(SCREEN.x - 60, y + h - 14, zFront - 42, 120, DESK.top - 8 - (y + h - 14), 14, { r: ["case-side"] });
+  plane("neck", 124, DESK.top - 6 - (y + h - 14), facing.front(SCREEN.x - 62, y + h - 14, zFront - 28));
+  scope(T(x + w / 2 - 2, y + h / 2 - 3, zFront), {}, () => rim(roundRect(w - 16, h - 14, 18), d, (n) => rgb([196, 191, 184], lit([n[0], n[1], 0]) * 1.02)));
+  plane("screen-back", SCREEN.w + 4, SCREEN.h + 4, facing.front(SCREEN.x - SCREEN.w / 2 - 2, SCREEN.y - SCREEN.h / 2 - 2, zFront - 2));
+  plane("monitor", w, h, facing.front(x, y, zFront));
+}
+
+function buildDeskTop() {
+  const y = DESK.top;
+  buildMonitor();
+  // the books under the window, as the reference paints them, and the lamp beside them
+  plane("books", 202, 108, `${T(-352, y - 108, -330)} rotateY(${-REST.yaw}deg)`);
+  buildLamp();
+  sprig(-1250, y, -400, 0.8);
+  // the mug and its steam
+  plane("mug-handle", 26, 36, `${facing.camera(-420, y - 50, -170)} translateX(18px)`);
+  tube(-420, y, -170, { rt: 26, rb: 23, h: 58, tones: ["#6f5443", "#8d6f59", "#b08c72"], cap: "coffee" });
+  // steam: three wisps that leave the coffee's surface and thin out above it
+  for (let i = 0; i < 3; i++) plane("", 56, 150, `${facing.camera(-420, y - 54 - 150, -170)} translateX(-28px)`, "", { class: "desk-stage__steam" }).appendChild(el("b", {}, `animation-delay:${-i * 1.6}s;--drift:${(i - 1) * 7}px`));
+  // keyboard, mouse, and a notepad with its pen at the left end
+  box(-976, y - 10, -140, 385, 10, 100, { t: ["keys"], r: ["white", "border-radius:3px"], f: ["white", "border-radius:3px"] });
+  box(-575, y - 13, -95, 42, 13, 68, { t: ["white-top", "border-radius:21px"], r: ["white", "border-radius:6px"], f: ["white", "border-radius:6px 6px 3px 3px"] });
+  box(-1330, y - 9, -200, 150, 9, 190, { t: ["notepad"], r: ["pages"], f: ["pages"] });
+  plane("pen", 130, 9, `${T(-1158, y - 10, -90)} rotateX(90deg) rotateZ(-24deg)`);
+}
+
+// the shade lamp. It flips the color scheme, so every part of it takes the pointer. A turned base,
+// a jointed stem, a pleated shade with a trimmed head and a scalloped hem, and a pull chain.
+function buildLamp() {
+  const x = -85, z = -300, y = DESK.top, part = { "data-part": "lamp" }, brass = ["#8c6a40", "#c4a074", "#ecd3aa"];
+  tube(x, y, z, { rt: 50, rb: 56, h: 9, tones: brass, cap: "brass-top", attrs: part });
+  tube(x, y - 9, z, { rt: 30, rb: 46, h: 14, tones: brass, cap: "brass-top", attrs: part });
+  tube(x, y - 23, z, { rt: 12, rb: 22, h: 16, tones: brass, attrs: part });
+  tube(x, y - 39, z, { rt: 6, rb: 6, h: 62, tones: brass, attrs: part });
+  tube(x, y - 99, z, { rt: 11, rb: 11, h: 12, tones: brass, attrs: part });
+  tube(x, y - 111, z, { rt: 6, rb: 6, h: 44, tones: brass, attrs: part });
+  tube(x, y - 153, z, { rt: 13, rb: 16, h: 22, tones: ["#6f5a44", "#a08a70", "#cbb89e"], attrs: part });
+  plane("chain", 3, 46, `${facing.camera(x, y - 166, z)} translateX(26px)`, "", part);
+  // the shade: a real cone of thirty pleats, each with its own fold line and a dip at the hem,
+  // closed by a dark ring where the camera looks down into it
+  const rt = 58, rb = 98, h = 120, lid = { ...part, "data-lit": "" };
+  plane("shade-in", rb * 2, rb * 2, facing.top(x - rb, y - 168, z - rb), "border-radius:50%", lid);
+  cone(x, y - 168, z, { rt, rb, h, N: 30, hem: true, m: "pleat", over: "var(--ds-fold),", tone: (l) => rgb([252, 240, 214], 0.62 + 0.42 * l), attrs: lid });
+  plane("shade-top", rt * 2, rt * 2, facing.top(x - rt, y - 168 - h, z - rt), "border-radius:50%", lid);
+  soft(5, "glow", 700, 700, facing.camera(x - 350, y - 570, z + 4), "", { "data-lit": "" });
+}
+
+// The chair, modelled: a cushioned back with a real rim, a squared seat cushion, an arm each side
+// that is a loop of tube (two posts, a rail, a top bar) under a pad, a gas lift, and five tapered
+// spokes on twin-wheel casters. One fabric throughout, its top faces the lightest. It is turned on
+// its own axis, as the reference's is.
+function buildChair() {
+  const yaw = (CHAIR.yaw * Math.PI) / 180, world = ([x, y, z]) => [x * Math.cos(yaw) + z * Math.sin(yaw), y, -x * Math.sin(yaw) + z * Math.cos(yaw)];
+  const fabric = [126, 104, 82], metal = [150, 137, 122], steel = ["#6a5d50", "#9c8d7d", "#c9bbaa"];
+  const flat = (c) => (n) => rgb(c, 0.5 + 0.5 * lit(world([n[0], 0.1, n[1]])));      // a slab lying flat: the outline's y is depth
+  const upright = (c) => (n) => rgb(c, 0.56 + 0.42 * lit(world([n[0], n[1], 0])));    // a slab standing up
+  const depth = (a) => world([Math.cos((a * Math.PI) / 180), 0, -Math.sin((a * Math.PI) / 180)])[2];
+  const edge = "box-shadow:inset 0 1.5px 0 rgb(255 236 206 / 0.26), inset 0 -1.5px 0 var(--ds-ink-soft)";
+  const bar = (k) => `border-radius:7px;box-shadow:inset 0 0 0 1px var(--ds-ink-soft);background:linear-gradient(180deg,${rgb(metal, 1.12 * k)},${rgb(metal, 0.8 * k)})`;
+  const cushion = (outline, deep, top = "fabric-light") => {      // a padded slab: its rim, its fabric, and the light on top
+    rim(outline, deep, flat(fabric), edge);
+    const b = bounds(outline);
+    plane("fabric", b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(outline, b.x, b.y)}`);
+    plane(top, b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(outline, b.x, b.y)}`);
+  };
+  const was = turn;
+  scope(`${T(CHAIR.x, FLOOR, CHAIR.z)} rotateY(${CHAIR.yaw}deg)`, { "data-part": "chair" }, () => {
+    turn = -REST.yaw - CHAIR.yaw;      // inside the chair's own turn, this is what faces a card to the camera
+    // the base, far side first: a tapered spoke, then its caster, two wheels under a hood
+    for (const a of [14, 86, 158, 230, 302].sort((p, q) => depth(p) - depth(q))) {
+      const r = (a * Math.PI) / 180, n = (v) => world([v[0] * Math.cos(r) + v[2] * Math.sin(r), v[1], -v[0] * Math.sin(r) + v[2] * Math.cos(r)]);
+      const face = (v, k = 1) => `clip-path:polygon(0 0,100% 22%,100% 78%,0 100%);background:linear-gradient(180deg,${rgb(metal, lit(n(v)) * k * 1.1)},${rgb(metal, lit(n(v)) * k * 0.84)})`;
+      scope(`rotateY(${a}deg) rotateZ(8deg)`, {}, () => {
+        plane("", 206, 34, `${T(226, -84, -22)} rotateY(180deg)`, face([0, 0, -1]));
+        plane("", 206, 44, facing.top(20, -84, -22), face([0, -1, 0], 1.1));
+        plane("", 206, 34, facing.front(20, -84, 22), face([0, 0, 1]));
+      });
+      const cx = Math.cos(r) * 218, cz = -Math.sin(r) * 218;
+      plane("caster", 30, 46, `${facing.camera(cx, -46, cz)} translateX(-31px)`);
+      plane("caster", 30, 46, `${facing.camera(cx, -46, cz)} translateX(1px)`);
+      plane("caster-fork", 46, 24, `${facing.camera(cx, -62, cz)} translateX(-23px)`);
+    }
+    tube(0, -52, 0, { rt: 30, rb: 44, h: 36, tones: steel });
+    tube(0, -84, 0, { rt: 25, rb: 29, h: 100, tones: steel });
+    tube(0, -84, 0, { rt: 15, rb: 15, h: 180, tones: steel });
+    tube(0, -252, 0, { rt: 96, rb: 50, h: 34, tones: ["#51463b", "#746556", "#998977"] });      // the mechanism under the seat
+    // the seat cushion
+    scope(`${T(0, -334, -34)} rotateX(87deg)`, {}, () => cushion(roundRect(326, 300, 64, 7), 54));
+    // the arms, far one first: a loop of tube beside the seat, and a pad lying on its top bar
+    for (const side of [-1, 1]) {
+      const ax = side * 184;
+      box(ax - 8, -300, -112, 16, 16, 176, { t: ["", bar(1)], r: ["", bar(0.9)], f: ["", bar(0.8)] });      // the rail along the seat
+      tube(ax, -290, 60, { rt: 9, rb: 9, h: 166, tones: steel });                                             // rear post
+      tube(ax, -290, -108, { rt: 9, rb: 9, h: 166, tones: steel });                                           // front post
+      box(ax - 9, -462, -118, 18, 16, 188, { t: ["", bar(1.04)], r: ["", bar(0.92)], f: ["", bar(0.82)] });   // the top bar
+      scope(`${T(ax, -474, -24)} rotateX(90deg)`, {}, () => cushion(roundRect(56, 204, 27, 6), 24));
+    }
+    // the back, leaning a little: plain fabric with the light across it, and a rim all the way round
+    const back = smooth(CHAIR_BACK.map(([x, y]) => [x * 1.2, y * 1.06]), 3);
+    scope(`${T(-150, -694, 160)} rotateX(-5deg)`, {}, () => {
+      rim(back, 54, upright(fabric));
+      const b = bounds(back);
+      plane("fabric", b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(back, b.x, b.y)}`);
+      plane("back-light", b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(back, b.x, b.y)}`);
+    });
+  });
+  turn = was;
+}
+
+function buildScene(config) {
+  planes = []; prefix = ""; marks = {};
+  buildRoom(config); buildShelf(config); buildDesk(); buildDeskTop();
+  const back = planes;
+  planes = [];
+  buildChair();
+  for (const n of planes) n.setAttribute("data-layer", "front");   // drawn over the page: the chair stands in front of the screen
+  return [...back, ...planes];
+}
+
+// the titles a consumer's reading list page carries, fetched only now and kept for the next entry
+let shelved;
+async function readBooks(root) {
+  const src = root.getAttribute("data-desk-stage-books");
+  if (!src) return [];
+  if (shelved) return shelved;
+  try {
+    const doc = new DOMParser().parseFromString(await (await fetch(src)).text(), "text/html");
+    return (shelved = Array.from(doc.querySelectorAll(root.getAttribute("data-desk-stage-books-selector") || ".book__title"), (n) => n.textContent.trim()).filter(Boolean));
+  } catch { return []; }
+}
+
+// ---- lifecycle -------------------------------------------------------------------------------
 export async function prepare(root, media, entry, requested, onDispose) {
   const VIEW = { flat: "flat", in: "in", out: "out" };
-  const MS = { zoom: 1750, flush: 60 };
-  // orbit limits, in degrees, around the resting angle. Small on purpose: the view stays frontal.
-  const ORBIT = { yaw: 3, pitchUp: -2, pitchDown: 2, yawPerScreen: 16, pitchPerScreen: 12 };
-  const CLICK_SLOP = 6;   // px of movement that still counts as a click rather than a drag
+  // budget: how long readiness may take before the entry crossfades instead of moving the camera.
+  // A consumer can set it on the stage with data-desk-stage-budget.
+  const MS = { zoom: 1600, budget: Number(root.getAttribute("data-desk-stage-budget")) || 450 };
+  // orbit limits, in degrees, around the resting angle. Shallow on purpose: enough to see the
+  // sides of the furniture and to move the chair across the screen, and small enough that one
+  // draw order holds for every angle.
+  const ORBIT = { yaw: 6.5, pitch: 2.6, drift: 1.3 };   // toward the pointer, and the slow idle swing on top of it
 
   const html = document.documentElement;
-  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = () => motion.matches;
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
   const page = root.querySelector(".desk-stage__page");
   if (!page || !media.matches) return;
-  const css = document.createElement("link");
-  css.rel = "stylesheet";
-  css.href = new URL("desk-stage.css", entry);
-  const styleReady = new Promise((resolve, reject) => {
-    css.onload = resolve;
-    css.onerror = reject;
-  });
+
+  // the stylesheet and the paint arrive together, and the flat page stays up until they have
+  const css = el("link", { rel: "stylesheet", href: new URL("desk-stage.css", entry) });
+  const styleReady = new Promise((resolve, reject) => { css.onload = resolve; css.onerror = reject; });
   document.head.append(css);
-  const canvas = document.createElement("canvas");
-  canvas.className = "desk-stage__rig";
-  canvas.setAttribute("aria-hidden", "true");
-  let renderer;
+  const artBase = new URL("../assets/desk-stage/day/", entry);
+  // decoded here so the first frame of the room is whole; the stylesheet names the same files
+  let art = ART.map((name) => { const img = new Image(); img.src = new URL(name + ".webp", artBase); return img; });
+  const config = { picture: root.getAttribute("data-desk-stage-picture") || "", books: readBooks(root) };
   try {
-    await styleReady;
-    if (!media.matches) {
-      css.remove();
-      return;
-    }
-    renderer = mountDesk(canvas);
+    await Promise.all([styleReady, ...art.map((img) => img.decode())]);
   } catch (error) {
     css.remove();
     throw error;
   }
+  if (!media.matches) { css.remove(); return; }
 
   let busy = false;
-  let transitionTimer;
   const listeners = new AbortController();
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  function syncMotion() {
-    const still = document.hidden || motion.matches || navigator.connection?.saveData || navigator.deviceMemory < 4;
-    root.toggleAttribute("data-still", still);
-    redraw();
-  }
+  probeZoom(Math.max(innerHeight / FRAME.h, innerWidth / FRAME.maxW));
+  let scene = buildScene(config);
+  root.append(...scene);
 
-  const el = (tag, cls, attrs = {}) => {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    return n;
-  };
-  function buildRig() {
-    const controls = el("div", "desk-stage__controls");
-    const lamp = el("button", "desk-stage__lamp", {
-      type: "button", "data-part": "lamp", "aria-label": "Toggle color scheme",
-    });
-    const shade = el("span", "", { "data-part": "shade" });
-    shade.append(el("span", "desk-stage__facet"));
-    lamp.append(shade);
-    controls.append(lamp);
-    for (let i = 0; i < 3; i++) controls.append(el("i", "desk-stage__steam", {"aria-hidden": "true"}));
-    return controls;
-  }
-
-  const world = el("div", "desk-stage__world");
-  root.insertBefore(canvas, page);
-  root.insertBefore(world, page);
-  world.append(buildRig(), page);
-  let unit, frame, lastFrame, lateFrames = 0, deadline = 0;
-  function draw(now) {
-    frame = undefined;
-    const transform = getComputedStyle(world).transform;
-    const matrix = new DOMMatrixReadOnly(transform === "none" ? "" : transform);
-    const animate = root.dataset.view === "out" && root.hasAttribute("data-idle") && !root.hasAttribute("data-still");
-    if (animate && lastFrame !== undefined && now - lastFrame > 29) lateFrames++;
-    lastFrame = animate ? now : undefined;
-    const moving = animate && !renderer.software && lateFrames < 6;
-    renderer.draw(matrix.toFloat32Array(), innerWidth, innerHeight, unit,
-      html.getAttribute("data-color-scheme") === "dark" ? .69 : 1, 1900, moving ? now / 1000 : 0);
-    if ((now < deadline || moving) && !document.hidden) frame = requestAnimationFrame(draw);
-  }
-  function redraw(duration = 0) {
-    deadline = Math.max(deadline, performance.now() + duration);
-    frame ??= requestAnimationFrame(draw);
-  }
+  // The room keeps the reference's proportions and is cropped from its centre. It is scaled to the
+  // viewport's height, so a wider window sees more wall and never a stretched room. The monitor
+  // keeps one shape too: on the way out the page reflows from the viewport's shape to the glass's.
+  //
+  // The camera is written straight onto each plane and the page as a transform, never through a
+  // custom property on the stage. A custom property is inherited, so changing one restyles and
+  // repaints every plane and the whole page under it, and in a visible Chrome window a plane that
+  // is not repainted in time is blank for that frame. That was the flashing. A transform alone
+  // moves a layer without repainting it.
+  const VARS = ["--ds-P", "--ds-ox", "--ds-oy", "--ds-zx", "--ds-zy"];
+  const cam = { rx: 0, ry: 0, u: 0 };
+  let sized = "", skipped = 0;
   function syncGeometry() {
-    unit = Math.max(innerWidth, innerHeight * 4 / 3) / 1200;
-    root.style.setProperty("--ds-unit", unit);
-    root.style.setProperty("--ds-k", Math.min(250 * unit / innerWidth, 156 * unit / innerHeight));
-    redraw();
+    const vw = innerWidth, vh = innerHeight;
+    const s = Math.max(vh / FRAME.h, vw / FRAME.maxW);
+    // whole pixels, so the page can be put back exactly where the flat page was
+    const ox = Math.round(vw / 2 - FRAME.shiftX * s), oy = Math.round(vh / 2 + (FRAME.cy - FRAME.h / 2) * s);
+    // world units per page pixel. The side of the page that is longest for the glass keeps its
+    // length, so the other side only ever grows on the way out and the scale never changes.
+    const k = Math.min(SCREEN.w / vw, SCREEN.h / vh);
+    const P = FRAME.focal * s, a = (REST.yaw * Math.PI) / 180;
+    // where the screen's centre rests in camera space. The room turns about that point, so the
+    // monitor holds still while everything else swings around it.
+    const rest = [REST.x + SCREEN.x * Math.cos(a) + SCREEN.z * Math.sin(a), SCREEN.y, -SCREEN.x * Math.sin(a) + SCREEN.z * Math.cos(a)];
+    const set = (name, value) => root.style.setProperty(name, value);
+    set("--ds-P", px(P)); set("--ds-ox", px(ox)); set("--ds-oy", px(oy));
+    set("--ds-zx", px(ox / Z)); set("--ds-zy", px(oy / Z));      // the same point for a zoomed plane
+    Object.assign(cam, { s, k, P, ox, oy, fx: SCREEN.w / k / vw, fy: SCREEN.h / k / vh,      // how much the page must grow to fill the glass
+      out: rest.map((v) => v * s),
+      // IN: push the camera until the screen plane is magnified to exactly one page pixel per pixel
+      in: [(vw / 2 - ox) * s * k, (vh / 2 - oy) * s * k, P * (1 - s * k)] });
+    // Not while flat: a plane's first transform decides the scale its layer is painted at, and it
+    // must be the resting one. The entry sets that first, behind the page.
+    if (root.getAttribute("data-view") !== VIEW.flat) aim();
+  }
+  // cam.u is how far the camera has pulled back: 0 on the screen, 1 at rest. Every position of the
+  // camera, the zoom included, is written by this one function a frame at a time, and no plane's
+  // transform has a CSS transition. Under a transition Chrome paints each layer for the largest
+  // scale the move passes through, which is the magnified start, and the textured planes arrived
+  // a quarter of a second late, in the middle of the zoom.
+  function aim() {
+    const u = root.hasAttribute("data-warm") ? 1 : cam.u, mix = (a, b, v = cam.u) => a + (b - a) * v;
+    const lens = (v, rx, ry) => `translate3d(${px(mix(cam.in[0], cam.out[0], v))},${px(mix(cam.in[1], cam.out[1], v))},${px(mix(cam.in[2], cam.out[2], v))}) scale3d(${cam.s},${cam.s},${cam.s}) rotateX(${rx * v}deg) rotateY(${(REST.yaw + ry) * v}deg)`;
+    const world = unzoom(`${lens(u, cam.rx, cam.ry)} ${T(-SCREEN.x, -SCREEN.y, -SCREEN.z)} `);
+    for (const n of scene) n.style.transform = world + n.at;
+    // The page is the glass: it takes the same camera as the monitor around it, turn included, so
+    // it stays in the bezel. Its size is the viewport's on the screen and the glass's at rest, and
+    // it is resized for real along the way, in the same frame as the camera, so there is no second
+    // step at either end of the move.
+    // It grows exactly as fast as the camera uncovers it: its edge stays on the window's edge until
+    // it has reached the glass's full size, so the glass is never seen with a gap beside the page.
+    const shown = cam.s * cam.k * cam.P / (cam.P - mix(cam.in[2], cam.out[2]));     // screen pixels per page pixel
+    const grow = (full, view) => Math.round(Math.min(full, Math.max(view, (view / shown) * 1.02)) * 2) / 2;
+    const w = cam.u === 0 ? innerWidth : grow(innerWidth * cam.fx, innerWidth), h = cam.u === 0 ? innerHeight : grow(innerHeight * cam.fy, innerHeight);
+    // a new layout is the dear part of a frame, so mid-move the page takes its size every other
+    // frame; the last frame of a move always does
+    const size = w + "x" + h, settled = cam.u === 0 || cam.u === 1;
+    if (size !== sized && (settled || ++skipped % 2 === 0)) { page.style.width = w + "px"; page.style.height = h + "px"; sized = size; }
+    // On the screen the page is put back where the flat page was with a plain shift, no lens. The
+    // lens lands it there too, but only to a fraction of a pixel, and that fraction resamples every
+    // glyph: the page visibly sharpened or softened on the first and last frame of the move.
+    page.style.transform = cam.u === 0 ? `translate(${-cam.ox}px,${-cam.oy}px)` : `${lens(cam.u, cam.rx, cam.ry)} scale(${cam.k}) translate(-50%,-50%)`;
+  }
+  // the zoom's easing, cubic-bezier(0.62, 0.04, 0.2, 1), solved for x by bisection
+  function ease(x) {
+    const bez = (t, p1, p2) => 3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; if (bez(mid, 0.62, 0.2) < x) lo = mid; else hi = mid; }
+    return bez((lo + hi) / 2, 0.04, 1);
+  }
+  let travel;
+  function move(to, ms) {
+    cancelAnimationFrame(travel);
+    return new Promise((resolve) => {
+      const from = cam.u, t0 = performance.now();
+      const step = (now) => {
+        if (listeners.signal.aborted) return resolve(false);
+        const t = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
+        cam.u = t < 1 ? from + (to - from) * ease(t) : to;
+        aim();
+        if (t < 1) travel = requestAnimationFrame(step); else resolve(true);
+      };
+      if (ms > 0) travel = requestAnimationFrame(step); else step(t0);
+    });
   }
   syncGeometry();
   window.addEventListener("resize", syncGeometry, { signal: listeners.signal });
-  const appearance = new MutationObserver(() => redraw());
-  appearance.observe(html, { attributeFilter: ["data-color-scheme"] });
+
+  // The ambient motion is a courtesy. It stops for a hidden tab, reduced motion, Save-Data and a
+  // small memory hint, and it stops for good if the first seconds at rest cannot hold a frame rate.
+  let struggling = false;
+  function syncMotion() {
+    const still = struggling || document.hidden || motion.matches || navigator.connection?.saveData || navigator.deviceMemory < 4;
+    root.toggleAttribute("data-still", Boolean(still));
+  }
+  function watchFrames() {
+    let frames = 0, late = 0, last = 0;
+    const tick = (now) => {
+      if (listeners.signal.aborted || root.getAttribute("data-view") !== VIEW.out) return;
+      if (last && now - last > 45) late++;
+      last = now;
+      if (++frames < 150) requestAnimationFrame(tick);
+      else if (late > 75) { struggling = true; syncMotion(); }      // under about 22 frames a second for half the sample
+    };
+    setTimeout(() => requestAnimationFrame(tick), 1500);
+  }
 
   // ---- the three views -----------------------------------------------------------------------
   const setView = (v) => root.setAttribute("data-view", v);
-  const view = () => (root ? root.getAttribute("data-view") : VIEW.flat);
+  const view = () => root.getAttribute("data-view") || VIEW.flat;
 
   async function zoomOut() {
     if (busy || view() !== VIEW.flat || !media.matches) return false;
     busy = true;
     const y = window.scrollY;
-    const slow = (renderer.software || performance.now() - requested > 240) && !reduced();
+    const slow = performance.now() - requested > MS.budget && !reduced();   // readiness missed the entry budget: crossfade
     root.toggleAttribute("data-fade", slow);
     root.setAttribute("data-snap", "");           // land on the in view without animating
     html.setAttribute("data-desk-stage-lock", "");
     setView(VIEW.in);
     page.inert = true;
     page.scrollTop = y;                           // the window's scroll becomes the page's own
-    if (reduced()) await Promise.resolve();
-    else await nextFrame();
+    // Before anything moves, the room is laid out at rest behind the page, which still fills the
+    // window, and given a moment to be painted. Its planes are pinned layers, so they keep that
+    // paint for the whole move. Painting them while the camera was already pulling back is what
+    // showed a half-built room, and a blank screen, in the middle of the zoom.
+    // Before anything moves, the room is laid out at rest behind the page, which still fills the
+    // window, and given a moment to be painted. Planes painted for the first time while the camera
+    // is already pulling back arrive late, and the room is seen half built.
+    const still = reduced();
+    cam.u = 0;
+    root.setAttribute("data-warm", "");
+    aim();
+    if (still) await Promise.resolve(); else { await nextFrame(); await new Promise((r) => setTimeout(r, 160)); }
     if (listeners.signal.aborted) return false;
-    root.removeAttribute("data-snap");
-    if (reduced()) await Promise.resolve();
-    else await nextFrame();
+    if (!slow) { root.removeAttribute("data-warm"); aim(); if (!still) await nextFrame(); }
     if (listeners.signal.aborted) return false;
     const reveal = () => {
       if (listeners.signal.aborted) return;
+      root.removeAttribute("data-warm");
       setView(VIEW.out);
-      redraw(slow || reduced() ? 32 : MS.zoom);
       root.dispatchEvent(new CustomEvent("grain:desk-stage", { bubbles: true, detail: { view: VIEW.out } }));
     };
-    if (slow && document.startViewTransition) {
+    root.removeAttribute("data-snap");
+    if (slow && document.startViewTransition) {      // a late entry crossfades straight to the desk
       root.setAttribute("data-native-fade", "");
-      await document.startViewTransition(reveal).finished.catch(() => {});
+      await document.startViewTransition(() => { reveal(); return move(1, 0); }).finished.catch(() => {});
       root.removeAttribute("data-native-fade");
     } else {
       reveal();
+      await move(1, slow || still ? 0 : MS.zoom);
     }
+    root.removeAttribute("data-snap");
     if (listeners.signal.aborted) return false;
-    transitionTimer = setTimeout(() => {
-      busy = false;
-      root.removeAttribute("data-fade");
-      root.setAttribute("data-idle", "");
-      syncMotion();
-    }, slow || reduced() ? MS.flush : MS.zoom);
+    busy = false;
+    root.removeAttribute("data-fade");
+    root.setAttribute("data-idle", "");
+    syncMotion();
+    watchFrames();
     return true;
   }
 
-  function zoomIn() {
+  async function zoomIn() {
     if (view() !== VIEW.out) return false;
     busy = true;
-    root.style.setProperty("--ds-rx", "0deg");
-    root.style.setProperty("--ds-ry", "0deg");
+    cam.rx = cam.ry = 0;
+    for (const attr of ["data-fade", "data-idle"]) root.removeAttribute(attr);
+    // the orbit eases out as the camera goes in, since both are scaled by how far out it is
     setView(VIEW.in);
-    redraw(reduced() ? MS.flush : MS.zoom);
-    clearTimeout(transitionTimer);
-    root.removeAttribute("data-fade");
-    root.removeAttribute("data-idle");
-    root.removeAttribute("data-settling");
-    transitionTimer = setTimeout(dispose, reduced() ? MS.flush : MS.zoom);
+    await move(0, reduced() ? 0 : MS.zoom);
+    if (!listeners.signal.aborted) dispose();
     return true;
   }
 
+  // Everything the scene added goes: the planes, the stylesheet, the listeners, the timers and the
+  // decoded paint. The page never moved in the tree, so there is nothing to put back.
   function dispose() {
     const y = page.scrollTop;
-    clearTimeout(transitionTimer);
+    cancelAnimationFrame(travel);
     listeners.abort();
-    appearance.disconnect();
-    cancelAnimationFrame(frame);
-    renderer.dispose();
-    canvas.remove();
-    root.style.removeProperty("--ds-unit");
-    root.style.removeProperty("--ds-k");
-    root.insertBefore(page, world);
-    world.remove();
-    for (const attr of ["data-snap", "data-fade", "data-native-fade", "data-still", "data-idle", "data-dragging", "data-settling"]) {
-      root.removeAttribute(attr);
-    }
-    root.style.removeProperty("--ds-rx");
-    root.style.removeProperty("--ds-ry");
+    for (const n of scene) n.remove();
+    scene = art = null;
+    for (const prop of ["transform", "width", "height"]) page.style.removeProperty(prop);
+    for (const attr of ["data-snap", "data-fade", "data-warm", "data-native-fade", "data-still", "data-idle"]) root.removeAttribute(attr);
+    for (const name of VARS) root.style.removeProperty(name);
     setView(VIEW.flat);
     html.removeAttribute("data-desk-stage-lock");
     page.inert = false;
@@ -193,60 +694,51 @@ export async function prepare(root, media, entry, requested, onDispose) {
     html.setAttribute("data-color-scheme", dark ? "light" : "dark");
   }
 
-  // ---- a limited orbit around the resting angle, springing back on release ---------------------
-  let drag = null;
-  function onDown(e) {
-    if (view() !== VIEW.out || busy || e.button !== 0 || !e.isPrimary) return;
-    drag = { x: e.clientX, y: e.clientY, moved: 0, pointerId: e.pointerId };
-    root.setAttribute("data-dragging", "");
-    root.removeAttribute("data-settling");
-    root.setPointerCapture(e.pointerId);
-  }
+  // ---- the camera at rest: it leans toward the pointer and drifts slowly on its own -------------
+  // Nothing is held down. One loop eases the camera toward where it wants to be and writes it only
+  // when it has moved, so a still pointer and a still room cost nothing beyond the slow drift.
+  const look = { x: 0, y: 0, t0: performance.now(), moved: 0, wrote: 0 };
   function onMove(e) {
-    if (drag?.pointerId !== e.pointerId) return;
-    drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
-    const dx = (e.clientX - drag.x) / innerWidth, dy = (e.clientY - drag.y) / innerHeight;
-    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    root.style.setProperty("--ds-ry", clamp(dx * ORBIT.yawPerScreen, -ORBIT.yaw, ORBIT.yaw) + "deg");
-    root.style.setProperty("--ds-rx", clamp(-dy * ORBIT.pitchPerScreen, ORBIT.pitchUp, ORBIT.pitchDown) + "deg");
-    redraw(110);
+    look.moved = performance.now();
+    look.x = Math.max(-1, Math.min(1, (e.clientX / innerWidth - 0.5) * 2));
+    look.y = Math.max(-1, Math.min(1, (e.clientY / innerHeight - 0.5) * 2));
   }
-  function onUp(e) {
-    if (drag?.pointerId !== e.pointerId) return;
-    const wasClick = drag.moved < CLICK_SLOP && e.type === "pointerup";
-    drag = null;
-    root.removeAttribute("data-dragging");
-    root.setAttribute("data-settling", "");
-    root.style.setProperty("--ds-ry", "0deg");
-    root.style.setProperty("--ds-rx", "0deg");
-    redraw(950);
-    if (!wasClick) return;
-    // a click: the lamp flips the scheme, the screen zooms back in. The 3D hit test misses the
-    // glare layer in some engines, so the screen is matched by its projected rectangle instead.
-    const contains = (r) => e.clientX >= r.left && e.clientX <= r.right &&
-      e.clientY >= r.top && e.clientY <= r.bottom;
-    const lampFaces = root.querySelectorAll('[data-part="lamp"] .desk-stage__facet');
-    if (Array.from(lampFaces).some((face) => contains(face.getBoundingClientRect()))) {
-      flipLamp();
-      return;
-    }
+  function wander(now) {
+    if (listeners.signal.aborted) return;
+    requestAnimationFrame(wander);
+    if (view() !== VIEW.out || busy || cam.u < 1) return;
+    const quiet = root.hasAttribute("data-still"), t = (now - look.t0) / 1000;
+    const ry = quiet ? 0 : look.x * ORBIT.yaw + Math.sin(t / 5.2) * ORBIT.drift, rx = quiet ? 0 : -look.y * ORBIT.pitch + Math.sin(t / 7.9) * ORBIT.drift * 0.3;
+    const calm = now - look.moved > 700;      // only the drift is moving the camera
+    if (calm && now - look.wrote < 32) return;
+    const ease = calm ? 0.11 : 0.055, dy = (ry - cam.ry) * ease, dx = (rx - cam.rx) * ease;
+    if (Math.abs(dy) < 0.0006 && Math.abs(dx) < 0.0006) return;
+    cam.ry += dy; cam.rx += dx; look.wrote = now;
+    aim();
+  }
+  requestAnimationFrame(wander);
+  function onClick(e) {
+    if (view() !== VIEW.out || busy) return;
+    // the lamp flips the scheme, the screen zooms back in. Both are matched by their projected
+    // rectangles, because a 3D hit test is not dependable across engines.
+    const contains = (r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (scene.some((n) => n.getAttribute("data-part") === "lamp" && contains(n.getBoundingClientRect()))) { flipLamp(); return; }
     if (contains(page.getBoundingClientRect())) zoomIn();
+  }
+  // a scroll, either way, goes back to the page
+  function onWheel(e) {
+    e.preventDefault();
+    if (Math.abs(e.deltaY) + Math.abs(e.deltaX) > 3) zoomIn();
   }
 
   const options = { signal: listeners.signal };
-  canvas.addEventListener("webglcontextlost", dispose, options);
-  root.addEventListener("pointerdown", onDown, options);
   root.addEventListener("pointermove", onMove, options);
-  root.addEventListener("pointerup", onUp, options);
-  root.addEventListener("pointercancel", onUp, options);
-  root.addEventListener("click", (event) => {
-    if (event.detail === 0 && event.target.closest('[data-part="lamp"]')) flipLamp();
-  }, options);
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") zoomIn();
-  }, options);
+  root.addEventListener("pointerleave", () => { look.x = look.y = 0; }, options);
+  root.addEventListener("click", onClick, options);
+  root.addEventListener("wheel", onWheel, { signal: listeners.signal, passive: false });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") zoomIn(); }, options);
   media.addEventListener("change", () => { if (!media.matches) dispose(); }, options);
-  document.addEventListener("visibilitychange", () => { syncMotion(); if (!document.hidden) redraw(); }, options);
+  document.addEventListener("visibilitychange", syncMotion, options);
   motion.addEventListener("change", syncMotion, options);
   navigator.connection?.addEventListener("change", syncMotion, options);
   syncMotion();

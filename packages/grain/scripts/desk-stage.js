@@ -4,7 +4,11 @@
   const html = document.documentElement;
   const phone = parseFloat(getComputedStyle(html).getPropertyValue("--bp-phone")) || 640;
   const media = matchMedia(`(min-width: ${phone + 1}px)`);
-  const supported = () => media.matches;
+  // Off where it cannot work or would not be worth it: no 3D transforms or path clipping, or a
+  // device that reports two cores or two gigabytes or less. A browser that reports neither is let in.
+  const able = CSS.supports("transform-style", "preserve-3d") && CSS.supports("clip-path", 'path("M0 0H1V1Z")') &&
+    !(navigator.deviceMemory <= 2) && !(navigator.hardwareConcurrency <= 2);
+  const supported = () => able && media.matches;
   const sync = () => html.setAttribute("data-desk-stage-support", supported() ? "on" : "off");
   const root = document.querySelector(".desk-stage[data-desk-stage]");
   if (!root) return;

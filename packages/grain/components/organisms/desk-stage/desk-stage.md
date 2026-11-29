@@ -17,13 +17,23 @@ Load the deferred bootstrap from scripts/desk-stage.js. Ship a flat display rule
 
 ## Camera and artwork
 
-The camera uses flat, in and out views. The in view maps the single live screen plane to the viewport. A WebGL canvas draws the modeled room, furniture and window with depth testing. It reads the same camera matrix as the live page. The screen uses its original proportions. The room crops from the center when the viewport changes shape. Drag adjusts the camera by at most three degrees horizontally and two degrees vertically around the resting angle.
+The camera uses flat, in and out views. The in view maps the single live screen plane to the viewport. The room is CSS 3D: every surface is a plane placed in world units inside one perspective, and the live page sits in that same perspective, so the browser sorts the page and the furniture by depth and no renderer runs. The desk, the drawer case, the bookshelf and the monitor housing are joined faces. The chair has an extruded back, a rounded seat with a rim, padded arms and five spokes. The window is a hole in the wall with the view placed far behind it, so the view slides as the camera turns. The page is never moved in the tree: the rig is added beside it and both follow one camera transform, which keeps scroll positions, form input and running animations intact.
+
+The camera was fitted to the day reference: a long lens, the room turned eleven degrees so its right end is nearer, and eye level a little above the monitor's centre. The room keeps the reference's proportions, is scaled to the viewport's height and is cropped from its centre, so a wider window shows more wall. Dragging turns the room about the screen by up to nine degrees and it springs back. The monitor housing is rebuilt around the page's own size, so the bezel always frames the real viewport.
+
+The paint is baked from the reference by tools/desk-stage-art.mjs. Each visible face takes the patch of the painting that shows it, rectified to the face's own rectangle. The plant and the cat are keyed out of the wall and keep their cast shadows as a soft veil. The rug is painted by the tool, because the reference shows only part of it. Faces the reference never shows use the oak tile and the day palette at the top of the scene stylesheet. The night room is not painted yet: the dark scheme dims the day palette and lights the lamp as a placeholder.
 
 The shade lamp calls the Grain theme switcher. The day prototype uses procedural surfaces and lighting. The dark scheme dims the day model. A separately lit night room is future work.
 
+### Second day pass
+
+The planes no longer share a 3D sorting context. With a few hundred planes in one context Chrome split them against each other and dropped pieces of the wall and the shelf whenever the camera turned. Each plane now carries the whole camera transform and is appended back to front, and the chair is layered over the page, so the draw order is fixed and nothing flickers. Whatever lies flat on a surface, such as the rug, a shadow or the wall picture, is a child of that surface. Round things are single shaded cards turned to the camera, and curved rims are shaded from corner to corner, so no facets show.
+
+The monitor keeps one sixteen by ten shape. On the way out the page reflows from the viewport's shape to the glass's, and back on the way in. The wall picture takes a consumer image through the data-desk-stage-picture attribute. The data-desk-stage-books attribute names a page whose book titles are fetched on entry and lettered down the painted spines. The cat sleeps, breathes and flicks its tail, steam rises from the mug, and a tree outside the window sways. The button stays hidden in a browser without 3D transforms or path clipping, and on a device that reports two cores or two gigabytes or less.
+
 ## Loading and motion
 
-The deferred bootstrap registers the viewport support flag, a delegated click listener and the Grain API. Entry loads the scene stylesheet and renderer and allocates the WebGL context. A late entry uses a browser view transition where supported. Exit removes the rig, stage listeners, stylesheet and GPU resources.
+The deferred bootstrap registers the viewport support flag, a delegated click listener and the Grain API. Entry loads the scene stylesheet and decodes eleven WebP textures, then builds the rig. A late entry uses a browser view transition where supported. Exit removes the rig, stage listeners, stylesheet and GPU resources.
 
 Three steam wisps and the cat’s breathing run while the out view is at rest. Motion pauses when the tab is hidden or the device requests reduced motion or reduced data. Devices reporting less than 4 GB of memory keep the static scene. The cat also stays still on a software renderer or when frame sampling detects that canvas motion is too expensive.
 
@@ -33,7 +43,7 @@ The viewport must exceed the Grain phone breakpoint. Crossing the breakpoint whi
 
 ## Limits
 
-There is one stage per page. Consumers should check their own fixed-position elements and scrollbars in the in view. Mid-zoom text can soften while the compositor scales the live page. The renderer requires a WebGL context. If WebGL cannot start, the page stays flat.
+There is one stage per page. Consumers should check their own fixed-position elements and scrollbars in the in view. Mid-zoom text can soften while the compositor scales the live page. The chair stands between the camera and the screen, so its faces fade out while the camera is on the screen and return once it has passed. The stage element must stay free of background, overflow, opacity and filter while staged, because any of them would flatten the shared 3D context. Reduced motion swaps the views in one step.
 
 ## Not in the vocabulary yet
 

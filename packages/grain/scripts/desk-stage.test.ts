@@ -12,27 +12,32 @@ import { join } from "node:path";
 const js = readFileSync(join(import.meta.dir, "desk-stage.js"), "utf8");
 const scene = readFileSync(join(import.meta.dir, "desk-stage-scene.js"), "utf8");
 const css = readFileSync(join(import.meta.dir, "desk-stage.css"), "utf8");
-const webgl = readFileSync(join(import.meta.dir, "desk-stage-webgl.js"), "utf8");
 const vars = readFileSync(join(import.meta.dir, "..", "styles/variables.css"), "utf8");
 
 test("idempotent, like every grain island", () => {
   expect(js).toMatch(/if \(window\.grain && window\.grain\.deskStage\) return/);
 });
 
-test("the page is moved, never cloned: one live node keeps its state", () => {
-  expect(scene).toMatch(/world\.append\(buildRig\(\), page\)/);
-  expect(scene).not.toMatch(/cloneNode|outerHTML|innerHTML/);
+test("the page is one live node: never cloned, and never moved in the tree either", () => {
+  // The rig is appended beside the page. The page keeps its parent on entry and on exit, so an
+  // iframe, a running animation and every inner scroll position survive.
+  expect(scene).toMatch(/root\.append\(\.\.\.scene\)/);
+  expect(scene).not.toMatch(/cloneNode|outerHTML|innerHTML|insertBefore\(page|append\([^)]*\bpage\b/);
 });
 
-test("the resting view costs the page nothing: contents or flow-root, rig not rendered", () => {
-  expect(css).toMatch(/\.desk-stage\[data-view="flat"\] \.desk-stage__world \{ display: contents; \}/);
-  expect(css).toMatch(/\.desk-stage\[data-view="flat"\] \.desk-stage__page \{ display: var\(--ds-flat-page\); \}/);
-  expect(css).toMatch(/\.desk-stage\[data-view="flat"\] \.desk-stage__rig \{ display: none; \}/);
+test("the resting view costs the page nothing: every scene rule is scoped away from flat, and the rig is gone", () => {
+  // The scene stylesheet is only present while staged. Its layout rules must still never match
+  // the flat page, because the sheet outlives the last frame of the zoom by a moment.
+  expect(css).toMatch(/\.desk-stage:not\(\[data-view="flat"\]\) \.desk-stage__page/);
+  expect(css).not.toMatch(/^\.desk-stage__page\s*\{/m);
+  expect(scene).toMatch(/for \(const n of scene\) n\.remove\(\)/);
 });
 
 test("the in view maps the screen plane onto the viewport (the seamless-swap identity)", () => {
-  expect(css).toMatch(/calc\(var\(--ds-P\) \* \(1 - var\(--ds-k\)\) \+ 38px\)/);
-  expect(css).toMatch(/translate3d\(0, calc\(-1 \* var\(--ds-cy\)\)/);
+  // the camera is pushed until the screen is magnified to one page pixel per pixel, then centred
+  expect(scene).toMatch(/in: \[\(vw \/ 2 - ox\) \* s \* k, \(vh \/ 2 - oy\) \* s \* k, P \* \(1 - s \* k\)\]/);
+  // cam.u is 0 on the screen: no turn, and the in translation alone
+  expect(scene).toMatch(/rotateX\(\$\{rx \* v\}deg\) rotateY\(\$\{\(REST\.yaw \+ ry\) \* v\}deg\)/);
 });
 
 test("the page is inert while staged and its scroll position is carried both ways", () => {
@@ -59,35 +64,84 @@ test("the support flag on <html> does not collide with the stage's own opt-in at
 test("reduced motion keeps the feature and drops the animation", () => {
   const block = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/);
   expect(block).not.toBeNull();
-  expect(block![1]).toMatch(/transition-duration/);
+  expect(block![1]).toMatch(/transition: none !important/);
   expect(block![1]).toMatch(/animation: none/);
 });
 
-test("the orbit is limited and springs back, so the view stays frontal", () => {
-  expect(scene).toMatch(/const ORBIT = \{/);
-  expect(scene).toMatch(/setAttribute\("data-settling", ""\)/);
+test("the camera leans toward the pointer and drifts on its own, within a shallow limit", () => {
+  expect(scene).toMatch(/const ORBIT = \{ yaw: 6\.5, pitch: 2\.6, drift: 1\.3 \}/);
+  expect(scene).toMatch(/function wander\(now\)/);
+  // quiet for reduced motion, a hidden tab, Save-Data and a struggling machine
+  expect(scene).toMatch(/const quiet = root\.hasAttribute\("data-still"\)/);
+  // a scroll goes back to the page
+  expect(scene).toMatch(/root\.addEventListener\("wheel", onWheel, \{ signal: listeners\.signal, passive: false \}\)/);
 });
 
 test("the lamp is the only in-scene control and reuses grain's theme door when present", () => {
   expect(scene).toMatch(/t\.toggleScheme\(\)/);
 });
 
-test("the bezel and screen share the same camera plane", () => {
-  expect(css).toMatch(/translate3d\(-50%,[^;]+-38px\) scale\(var\(--ds-k\)\)/);
-  expect(webgl).toMatch(/animated\.z \* unit - 38\.0/);
-  expect(scene).toMatch(/getComputedStyle\(world\)\.transform/);
-  expect(css).toMatch(/var\(--stage-lit\)/);
+test("the camera is written onto each plane, and the draw order is fixed", () => {
+  // A custom property on the stage is inherited, so changing one repaints every plane and the whole
+  // page. The camera is a transform on each plane instead, which moves a layer without repainting it.
+  expect(scene).toMatch(/for \(const n of scene\) n\.style\.transform = world \+ n\.at;/);
+  expect(scene).not.toMatch(/setProperty\("--ds-r[xy]"/);
+  expect(css).not.toMatch(/--ds-cam|preserve-3d;/);
+  // order is the append order, with the chair and the bezel's lip over the page
+  expect(css).toMatch(/\.desk-stage > i\[data-layer="front"\] \{ z-index: 3; \}/);
   expect((vars.match(/--stage-cast:/g) ?? []).length).toBeGreaterThanOrEqual(3);
+});
+
+test("no plane mixes an image with CSS paint, and none reaches a texture through a custom property", () => {
+  // Either of those makes Chrome repaint the plane as the camera turns, and the plane blanks while
+  // the repaint waits. This is the guard for the flashing.
+  expect(css).not.toMatch(/var\(--ds-art/);
+  for (const rule of css.match(/\[data-m="[a-z-]+"\][^{]*\{[^}]*assets\/desk-stage[^}]*\}/g) ?? []) {
+    expect(rule).not.toMatch(/gradient|box-shadow|border:|, var\(/);
+  }
+  expect(scene).toMatch(/if \(ink !== undefined\) plane\(/);     // an outline is its own plane
+  // the page turns with the monitor, pinned at rest so the turn does not repaint it
+  expect(scene).toMatch(/lens\(cam\.u, cam\.rx, cam\.ry\)\} scale\(\$\{cam\.k\}\) translate\(-50%,-50%\)/);
+  expect(css).toMatch(/\.desk-stage\[data-idle\] \.desk-stage__page \{ will-change: transform; \}/);
+  // the zoom is written a frame at a time too, and layers are pinned only at rest
+  expect(css).not.toMatch(/transition:[^;]*transform/);
+  expect(css).toMatch(/\.desk-stage\[data-idle\] > i \{ will-change: transform; \}/);
+});
+
+test("the monitor keeps one shape and the page reflows into it", () => {
+  expect(scene).toMatch(/const k = Math\.min\(SCREEN\.w \/ vw, SCREEN\.h \/ vh\)/);
+  // resized for real in the same frame as the camera, as fast as the camera uncovers it, so there
+  // is no second step at either end of the move and never a gap beside the page
+  expect(scene).toMatch(/const grow = \(full, view\) =>/);
+  expect(css).not.toMatch(/transition:[^;]*\b(width|height)\b/);
+  // on the screen the page is put back with a plain shift, so no glyph is resampled
+  expect(scene).toMatch(/cam\.u === 0 \? `translate\(\$\{-cam\.ox\}px,\$\{-cam\.oy\}px\)`/);
+});
+
+test("the room is CSS 3D with real faces, and no renderer", () => {
+  expect(scene).not.toMatch(/getContext|canvas|WebGL/i);
+  expect(scene).toMatch(/function rim\(/);            // the monitor has a shaded rim
+  expect(scene).toMatch(/const cushion = /);            // the chair is modelled, with real rims
+  expect(scene).toMatch(/child\(shelf, "book"/);       // the bookshelf holds real books, a shelf of them to a layer
+  expect(scene).toMatch(/function cone\(/);           // the lamp's shade has real depth
+  expect(scene).toMatch(/function tube\(/);           // round things are smooth cards, never facets
+  expect(scene).toMatch(/"drawer-side"/);             // the drawer case has a side the camera can find
+  expect(css).toMatch(/\[data-view="in"\] > i\[data-part="chair"\] \{ opacity: 0;/);
+});
+
+test("weak or old browsers never see the button", () => {
+  expect(js).toMatch(/CSS\.supports\("transform-style", "preserve-3d"\)/);
+  expect(js).toMatch(/navigator\.deviceMemory <= 2/);
+  expect(js).toMatch(/navigator\.hardwareConcurrency <= 2/);
 });
 
 test("the bootstrap only imports the scene on entry and never constructs the rig", () => {
   expect(js).toMatch(/const out = \(\) => \{[\s\S]*?import\(/);
-  expect(js).not.toMatch(/buildRig|createElement|pointermove|desk-stage\.css|day\.json/);
-  expect(scene).toMatch(/await styleReady/);
-  expect(webgl).toMatch(/gl\.enable\(gl\.DEPTH_TEST\)/);
-  expect(scene).toMatch(/renderer\.dispose\(\)/);
+  expect(js).not.toMatch(/buildRig|createElement|pointermove|desk-stage\.css|assets\/desk-stage/);
+  expect(scene).toMatch(/await Promise\.all\(\[styleReady, \.\.\.art\.map\(\(img\) => img\.decode\(\)\)\]\)/);
   expect(scene).toMatch(/listeners\.abort\(\)/);
-  expect(scene).toMatch(/world\.remove\(\)/);
+  expect(scene).toMatch(/css\.remove\(\)/);
+  expect(scene).toMatch(/art = null/);
 });
 
 test("the md documents what the stage cannot do", () => {

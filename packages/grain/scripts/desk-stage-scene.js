@@ -25,6 +25,12 @@ const LIGHT = norm([0.55, -0.62, 0.56]);            // from the window: right, a
 const ART = ["oak", "oak-v", "oak-side", "oak-side-v", "oak-dark", "oak-lit", "oak-lit-v", "desk-top", "floor", "doors", "monitor", "neck",
   "rug", "slab-front", "slab-side", "drawer-front", "drawer-side", "picture", "plant", "books", "fabric"];
 function norm(v) { const l = Math.hypot(...v); return v.map((n) => n / l); }
+const vadd = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// toward the resting camera, which stands a little above what it looks at
+const EYE = norm([Math.sin((-REST.yaw * Math.PI) / 180), -0.1, Math.cos((-REST.yaw * Math.PI) / 180)]);
+const INK = "rgb(86 66 52)", INK_W = 2.4;            // the drawn line round a modelled piece, and its weight
 
 // ---- building blocks -------------------------------------------------------------------------
 const px = (n) => Math.round(n * 100) / 100 + "px";
@@ -46,7 +52,7 @@ const facing = {
 
 // The scene is a flat list of planes. `scope` adds a transform in front of every plane built
 // inside it (the chair's own turn, a slab lying flat) and marks them, since there are no groups.
-let planes = [], prefix = "", marks = {}, turn = -REST.yaw;   // turn: what faces a card to the camera in the scope being built
+let planes = [], prefix = "", marks = {}, turn = -REST.yaw, eye = EYE, sun = LIGHT;   // turn: what faces a card to the camera in the scope being built
 
 // Every plane is painted smaller than it is placed, then scaled back up. A plane is its own layer,
 // and the browser keeps each layer at the full resolution of its CSS size, though the camera shows
@@ -102,10 +108,11 @@ const lit = (n) => 0.62 + 0.44 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] +
 // A cylinder looks the same from every side, so under a shallow orbit the card is the cylinder,
 // with no facets to see. A disc closes the top where the camera looks down on it.
 function tube(x, yBase, z, o) {
-  const { rt, rb, h } = o, wide = Math.max(rt, rb), top = ((1 - rt / wide) / 2) * 100, bottom = ((1 - rb / wide) / 2) * 100, [dark, mid, light] = o.tones;
-  plane(o.m || "", wide * 2, h, `${facing.camera(x, yBase - h, z)} translateX(${px(-wide)})`,
-    `background:${o.over || ""}linear-gradient(90deg,var(--ds-ink-soft) 0,${dark} 2.5%,${mid} 22%,${light} 62%,${mid} 86%,${dark} 97.5%,var(--ds-ink-soft) 100%);` +
-    (rt === rb ? `border-radius:0 0 50% 50% / 0 0 ${px(rb * 0.14)} ${px(rb * 0.14)};` : `clip-path:polygon(${top}% 0,${100 - top}% 0,${100 - bottom}% 100%,${bottom}% 100%);`) + (o.css || ""), o.attrs);
+  const { rt, rb, h } = o, wide = Math.max(rt, rb), top = ((1 - rt / wide) / 2) * 100, bottom = ((1 - rb / wide) / 2) * 100, [dark, mid, light] = o.tones, g = INK_W * 0.8;
+  const shape = rt === rb ? `border-radius:0 0 50% 50% / 0 0 ${px(rb * 0.14)} ${px(rb * 0.14)};` : `clip-path:polygon(${top}% 0,${100 - top}% 0,${100 - bottom}% 100%,${bottom}% 100%);`;
+  // the drawn line down each side is part of the card's own paint, so a round piece stays one plane
+  plane(o.m || "", (wide + g) * 2, h, `${facing.camera(x, yBase - h, z)} translateX(${px(-wide - g)})`,
+    `background:${o.over || ""}linear-gradient(90deg,${INK} 0,${INK} ${px(g)},${dark} ${px(g)},${mid} 22%,${light} 62%,${mid} 86%,${dark} calc(100% - ${px(g)}),${INK} calc(100% - ${px(g)}));` + shape + (o.css || ""), o.attrs);
   if (o.cap) plane(o.cap, rt * 2, rt * 2, facing.top(x - rt, yBase - h, z - rt), "border-radius:50%", o.attrs);
 }
 
@@ -153,6 +160,84 @@ function smooth(points, per = 3) {
     }
   }
   return out;
+}
+
+// an open path passed through its points as a smooth curve, `per` steps between each pair
+function curve(points, per = 3) {
+  const out = [], at = (i) => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) for (let s = 0; s < per; s++) {
+    const t = s / per, f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    out.push([0, 1, 2].map((k) => f(at(i - 1)[k], at(i)[k], at(i + 1)[k], at(i + 2)[k])));
+  }
+  return [...out, points[points.length - 1]];
+}
+
+// a path without the points a straight run does not need: one is dropped when it lies within `tol` of the line past it
+function slim(path, tol = 0.7) {
+  const sub = (a, b) => a.map((v, k) => v - b[k]), off = (p, a, b) => { const d = sub(b, a), l = Math.hypot(...d) || 1, w = sub(p, a), t = w.reduce((s2, v, k) => s2 + v * d[k], 0) / l; return Math.sqrt(Math.max(0, w.reduce((s2, v) => s2 + v * v, 0) - t * t)); };
+  const out = [path[0]];
+  for (let i = 1; i < path.length - 1; i++) if (off(path[i], out[out.length - 1], path[i + 1]) > tol) out.push(path[i]);
+  return [...out, path[path.length - 1]];
+}
+
+// A plane from its top left corner and the two unit vectors it grows along. Its face is u × v.
+const quad = (m, w, h, o, u, v, css, attrs) => plane(m, w, h, `${T(...o)} matrix3d(${[...u, 0, ...v, 0, ...vcross(u, v), 0, 0, 0, 0, 1].map((n) => Math.round(n * 1e5) / 1e5).join(",")})`, css, attrs);
+
+// A tube along a path: one capsule for each stretch, turned about its own axis to face the camera
+// and shaded across its width, so a bend is a run of capsules that overlap into one curve. The ink
+// is the same capsules drawn first and a little fatter. `flat` shades it as a bar with a lit top.
+function pipe(way, r, [dark, mid, light], o = {}) {
+  const path = slim(way);
+  const lay = (grow, paint) => path.slice(1).forEach((q, i) => {
+    const p = path[i], along = vadd(q, p, -1), len = Math.hypot(...along), a = norm(along), across = vcross(eye, a);
+    if (len < 0.5 || Math.hypot(...across) < 0.08) return;
+    const v = norm(across), R = r + grow;
+    quad("", len + R * 2, R * 2, vadd(vadd(p, a, -R), v, -R), a, v, `border-radius:${px(R)};background:${paint(v)}`, o.attrs);
+  });
+  lay(INK_W, () => INK);
+  lay(0, (v) => `linear-gradient(${vdot(v, sun) > 0 ? 0 : 180}deg,` + (o.flat ? `${light} 0,${light} 30%,${mid} 44%,${dark} 100%)` : `${mid} 0,${light} 24%,${mid} 56%,${dark} 100%)`));
+}
+const fabricTones = (c) => [rgb(c, 0.66), rgb(c, 0.9), rgb(c, 1.08)];
+
+// A padded solid: an outline, centred on the frame's origin, lofted through rings that are each a
+// scale and a height along the frame's third axis. Each band between two rings is a strip per edge,
+// shaded from one corner's light to the next, so short edges read as one turned surface; strips that
+// face away from every camera angle are not built. The last ring is closed by the cap, a textured
+// face with its light as a plane of its own. The ink is the outline a little larger, drawn first at
+// both ends of the solid and along the strips that stand on its silhouette, and again under the cap
+// as a seam.
+function solid(frame, outline, rings, tone, o = {}) {
+  const { at, e1, e2, e3 } = frame, N = outline.length, reach = outline.reduce((s, p) => s + Math.hypot(...p), 0) / N;
+  const pt = ([x, y], [s, h]) => vadd(vadd(vadd(at, e1, x * s), e2, y * s), e3, h);
+  const band = (A, B) => outline.map((p, i) => {
+    const q = outline[(i + 1) % N], c = [pt(p, A), pt(q, A), pt(q, B), pt(p, B)], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], far = Math.hypot(...mid);
+    const dh = B[1] - A[1], ds = (B[0] - A[0]) * far, out = vadd(vadd([0, 0, 0], e1, mid[0] / far), e2, mid[1] / far);
+    return { c, n: norm(vadd(vadd([0, 0, 0], out, dh), e3, -ds).map((v) => v * Math.sign(dh || 1))) };
+  });
+  const strip = (s, paint) => {
+    let u = norm(vadd(s.c[1], s.c[0], -1)), flip = false;
+    const down = vadd(s.c[3], s.c[0], -1), v = norm(vadd(down, u, -vdot(down, u)));
+    if (vdot(vcross(u, v), s.n) < 0) { u = u.map((k) => -k); flip = true; }
+    const flatPts = s.c.map((p) => { const d = vadd(p, s.c[0], -1); return [vdot(d, u), vdot(d, v)]; }), b = bounds(flatPts), g = 0.7;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, grown = flatPts.map(([x, y]) => [x + Math.sign(x - cx) * g, y + Math.sign(y - cy) * g]);
+    quad("", b.w + g * 2, b.h + g * 2, vadd(vadd(s.c[0], u, b.x - g), v, b.y - g), u, v, `clip-path:${polygon(grown, b.x - g, b.y - g)};background:${paint(flip)}`, o.attrs);
+  };
+  const face = (m, [s, h], css) => {
+    const up = vdot(vcross(e1, e2), eye) > 0, u = up ? e1 : e1.map((k) => -k), pts = outline.map(([x, y]) => [(up ? x : -x) * s, y * s]), b = bounds(pts);
+    quad(m, b.w, b.h, vadd(vadd(vadd(at, u, b.x), e2, b.y), e3, h), u, e2, `clip-path:${polygon(pts, b.x, b.y)};${css || ""}`, o.attrs);
+  };
+  const wide = Math.max(...rings.map((r) => r[0])), fat = INK_W / reach, first = rings[0], last = rings[rings.length - 1];
+  face("", [first[0] + fat, first[1]], `background:${INK}`);
+  face("", [last[0] + fat, last[1]], `background:${INK}`);
+  for (const s of band([wide + fat, first[1]], [wide + fat, last[1]])) if (Math.abs(vdot(s.n, eye)) < 0.26) strip(s, () => INK);
+  rings.slice(1).forEach((B, k) => {
+    const strips = band(rings[k], B), corner = (i) => tone(norm(vadd(strips[(i + N - 1) % N].n, strips[i].n)));
+    strips.forEach((s, i) => { if (vdot(s.n, eye) > -0.14) strip(s, (flip) => `linear-gradient(90deg,${corner(flip ? (i + 1) % N : i)},${corner(flip ? i : (i + 1) % N)})`); });
+  });
+  if (!o.cap) return;
+  face("", [last[0] + fat * 0.7, last[1]], `background:${INK}`);
+  face(o.cap, last);
+  if (o.light) face(o.light, last);
 }
 
 // small seeded random, so a rebuilt scene is the same scene
@@ -258,11 +343,13 @@ function sprig(x, yBase, z, scale) {
 
 function buildShelf(config) {
   // beside the desk's left end, not behind it: a little out from the corner, its front level with the middle of the desk
-  const x = -1740, w = 333, top = -190, h = FLOOR - top, z = -250, depth = 190, side = 24, set = 30, board = 18, inner = w - side * 2;
+  const x = -1740, w = 333, top = -190, h = FLOOR - top, z = -250, depth = 260, side = 24, set = 30, board = 18, inner = w - side * 2;
   const paint = ["#7b8a6f", "#c98a5a", "#d9cfb8", "#5f6b7c", "#c9a24f", "#8d6249", "#a9b08c", "#e3d9c3", "#6e7f73", "#b5714c", "#77806a", "#a18474"];
   const r = seeded(97), shelves = [0, 213, 404, 604, 805], rows = [];
+  // Back to front for a camera that always stands to the right of it: the back and the inside of
+  // the left panel, each shelf and its books, then the outer right panel over all of those, since
+  // from the right the back panel reaches past the front's edge and would be drawn across the side.
   plane("oak", w, depth, facing.top(x, top, z - depth), "", { "data-ink": "soft" });
-  plane("oak-side-v", depth, h, facing.right(x + w, top, z), "", { "data-ink": "" });
   soft(3, "shelf-back", inner, h, facing.front(x + side, top, z - depth + 14));
   plane("oak-dark", depth - 14, h, facing.right(x + side, top, z));               // the left panel's inner face
   // each shelf: its lit top, then the books standing on it, a little back from the front edge
@@ -287,6 +374,9 @@ function buildShelf(config) {
       });
     });
   });
+  // the right panel's outer face, in the window's light above the desk and in the desk's shade below it
+  plane("oak-lit-v", depth, h, facing.right(x + w, top, z), "", { "data-ink": "" });
+  soft(3, "shelf-shade", depth, h, facing.right(x + w, top, z));
   // the frame, over the books: shelf edges and the two side panels
   for (const y of shelves) plane("oak", inner, board, facing.front(x + side, top + y, z), "", { "data-ink": "soft" });
   plane("oak-v", side, h, facing.front(x, top, z), "", { "data-ink": "soft" });
@@ -334,10 +424,11 @@ function buildDeskTop() {
   buildLamp();
   sprig(-1250, y, -400, 0.8);
   // the mug and its steam
-  plane("mug-handle", 26, 36, `${facing.camera(-420, y - 50, -170)} translateX(18px)`);
-  tube(-420, y, -170, { rt: 26, rb: 23, h: 58, tones: ["#6f5443", "#8d6f59", "#b08c72"], cap: "coffee" });
+  const clay = ["#806754", "#a38a73", "#c4ad95"], right = [Math.cos((REST.yaw * Math.PI) / 180), 0, Math.sin((REST.yaw * Math.PI) / 180)];
+  pipe(curve([[22, -56], [46, -54], [56, -36], [48, -18], [22, -14]].map(([dx, dy]) => vadd([-420, y + dy, -170], right, dx)), 2), 5.5, clay);
+  tube(-420, y, -170, { rt: 30, rb: 27, h: 68, tones: clay, cap: "coffee" });
   // steam: three wisps that leave the coffee's surface and thin out above it
-  for (let i = 0; i < 3; i++) plane("", 56, 150, `${facing.camera(-420, y - 54 - 150, -170)} translateX(-28px)`, "", { class: "desk-stage__steam" }).appendChild(el("b", {}, `animation-delay:${-i * 1.6}s;--drift:${(i - 1) * 7}px`));
+  for (let i = 0; i < 3; i++) plane("", 56, 150, `${facing.camera(-420, y - 64 - 150, -170)} translateX(-28px)`, "", { class: "desk-stage__steam" }).appendChild(el("b", {}, `animation-delay:${-i * 1.6}s;--drift:${(i - 1) * 7}px`));
   // keyboard, mouse, and a notepad with its pen at the left end
   box(-976, y - 10, -140, 385, 10, 100, { t: ["keys"], r: ["white", "border-radius:3px"], f: ["white", "border-radius:3px"] });
   box(-575, y - 13, -95, 42, 13, 68, { t: ["white-top", "border-radius:21px"], r: ["white", "border-radius:6px"], f: ["white", "border-radius:6px 6px 3px 3px"] });
@@ -366,66 +457,49 @@ function buildLamp() {
   soft(5, "glow", 700, 700, facing.camera(x - 350, y - 570, z + 4), "", { "data-lit": "" });
 }
 
-// The chair, modelled: a cushioned back with a real rim, a squared seat cushion, an arm each side
-// that is a loop of tube (two posts, a rail, a top bar) under a pad, a gas lift, and five tapered
-// spokes on twin-wheel casters. One fabric throughout, its top faces the lightest. It is turned on
-// its own axis, as the reference's is.
+// The chair, modelled from the reference's silhouette: a tall rounded back and a deep seat, both
+// padded solids with turned edges; an arm each side that is one bent tube under a pad, sweeping
+// down from the pad's front and back under the seat; a bar that carries the back; a gas lift; and
+// five spokes sloping to hooded casters. It is turned on its own axis, as the reference's is.
 function buildChair() {
-  const yaw = (CHAIR.yaw * Math.PI) / 180, world = ([x, y, z]) => [x * Math.cos(yaw) + z * Math.sin(yaw), y, -x * Math.sin(yaw) + z * Math.cos(yaw)];
-  const fabric = [126, 104, 82], metal = [150, 137, 122], steel = ["#6a5d50", "#9c8d7d", "#c9bbaa"];
-  const flat = (c) => (n) => rgb(c, 0.5 + 0.5 * lit(world([n[0], 0.1, n[1]])));      // a slab lying flat: the outline's y is depth
-  const upright = (c) => (n) => rgb(c, 0.56 + 0.42 * lit(world([n[0], n[1], 0])));    // a slab standing up
-  const depth = (a) => world([Math.cos((a * Math.PI) / 180), 0, -Math.sin((a * Math.PI) / 180)])[2];
-  const edge = "box-shadow:inset 0 1.5px 0 rgb(255 236 206 / 0.26), inset 0 -1.5px 0 var(--ds-ink-soft)";
-  const bar = (k) => `border-radius:7px;box-shadow:inset 0 0 0 1px var(--ds-ink-soft);background:linear-gradient(180deg,${rgb(metal, 1.12 * k)},${rgb(metal, 0.8 * k)})`;
-  const cushion = (outline, deep, top = "fabric-light") => {      // a padded slab: its rim, its fabric, and the light on top
-    rim(outline, deep, flat(fabric), edge);
-    const b = bounds(outline);
-    plane("fabric", b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(outline, b.x, b.y)}`);
-    plane(top, b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(outline, b.x, b.y)}`);
-  };
-  const was = turn;
-  scope(`${T(CHAIR.x, FLOOR, CHAIR.z)} rotateY(${CHAIR.yaw}deg)`, { "data-part": "chair" }, () => {
-    turn = -REST.yaw - CHAIR.yaw;      // inside the chair's own turn, this is what faces a card to the camera
-    // the base, far side first: a tapered spoke, then its caster, two wheels under a hood
-    for (const a of [14, 86, 158, 230, 302].sort((p, q) => depth(p) - depth(q))) {
-      const r = (a * Math.PI) / 180, n = (v) => world([v[0] * Math.cos(r) + v[2] * Math.sin(r), v[1], -v[0] * Math.sin(r) + v[2] * Math.cos(r)]);
-      const face = (v, k = 1) => `clip-path:polygon(0 0,100% 22%,100% 78%,0 100%);background:linear-gradient(180deg,${rgb(metal, lit(n(v)) * k * 1.1)},${rgb(metal, lit(n(v)) * k * 0.84)})`;
-      scope(`rotateY(${a}deg) rotateZ(8deg)`, {}, () => {
-        plane("", 206, 34, `${T(226, -84, -22)} rotateY(180deg)`, face([0, 0, -1]));
-        plane("", 206, 44, facing.top(20, -84, -22), face([0, -1, 0], 1.1));
-        plane("", 206, 34, facing.front(20, -84, 22), face([0, 0, 1]));
-      });
-      const cx = Math.cos(r) * 218, cz = -Math.sin(r) * 218;
-      plane("caster", 30, 46, `${facing.camera(cx, -46, cz)} translateX(-31px)`);
-      plane("caster", 30, 46, `${facing.camera(cx, -46, cz)} translateX(1px)`);
-      plane("caster-fork", 46, 24, `${facing.camera(cx, -62, cz)} translateX(-23px)`);
+  const yaw = (CHAIR.yaw * Math.PI) / 180, cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const world = ([x, y, z]) => [x * cos + z * sin, y, -x * sin + z * cos], local = ([x, y, z]) => [x * cos - z * sin, y, x * sin + z * cos];
+  const cloth = [158, 136, 111], metal = ["#6f6156", "#978a7b", "#c2b5a4"], dim = ["#5d5147", "#827567", "#a99c8c"];
+  const fabric = (n, k = 1) => rgb(cloth, k * (0.6 + 0.5 * Math.max(0, vdot(world(n), LIGHT)) + 0.1 * Math.max(0, -n[1])));
+  const pad = fabricTones([186, 164, 138]), part = { "data-part": "chair" }, was = [turn, eye, sun];
+  scope(`${T(CHAIR.x, FLOOR, CHAIR.z)} rotateY(${CHAIR.yaw}deg)`, part, () => {
+    turn = -REST.yaw - CHAIR.yaw; eye = norm(local(EYE)); sun = local(LIGHT);
+    const depth = (a) => vdot([Math.cos(a) * 218, 0, -Math.sin(a) * 218], eye);
+    soft(4, "chair-shade", 600, 460, facing.top(-290, -1.5, -230));
+    // the base, far side first: a spoke sloping from the hub to its caster, a wheel under a hood
+    for (const a of [14, 86, 158, 230, 302].map((d) => (d * Math.PI) / 180).sort((p, q) => depth(p) - depth(q))) {
+      const out = [Math.cos(a), 0, -Math.sin(a)], tip = vadd([0, -50, 0], out, 214);
+      plane("caster", 46, 46, `${facing.camera(tip[0], -46, tip[2])} translateX(-23px)`);
+      plane("caster-hood", 44, 22, `${facing.camera(tip[0], -54, tip[2])} translateX(-24px)`);
+      pipe([vadd([0, -86, 0], out, 16), vadd(tip, [0, -6, 0])], 12, metal, { flat: true });
     }
-    tube(0, -52, 0, { rt: 30, rb: 44, h: 36, tones: steel });
-    tube(0, -84, 0, { rt: 25, rb: 29, h: 100, tones: steel });
-    tube(0, -84, 0, { rt: 15, rb: 15, h: 180, tones: steel });
-    tube(0, -252, 0, { rt: 96, rb: 50, h: 34, tones: ["#51463b", "#746556", "#998977"] });      // the mechanism under the seat
-    // the seat cushion
-    scope(`${T(0, -334, -34)} rotateX(87deg)`, {}, () => cushion(roundRect(326, 300, 64, 7), 54));
-    // the arms, far one first: a loop of tube beside the seat, and a pad lying on its top bar
-    for (const side of [-1, 1]) {
-      const ax = side * 184;
-      box(ax - 8, -300, -112, 16, 16, 176, { t: ["", bar(1)], r: ["", bar(0.9)], f: ["", bar(0.8)] });      // the rail along the seat
-      tube(ax, -290, 60, { rt: 9, rb: 9, h: 166, tones: steel });                                             // rear post
-      tube(ax, -290, -108, { rt: 9, rb: 9, h: 166, tones: steel });                                           // front post
-      box(ax - 9, -462, -118, 18, 16, 188, { t: ["", bar(1.04)], r: ["", bar(0.92)], f: ["", bar(0.82)] });   // the top bar
-      scope(`${T(ax, -474, -24)} rotateX(90deg)`, {}, () => cushion(roundRect(56, 204, 27, 6), 24));
-    }
-    // the back, leaning a little: plain fabric with the light across it, and a rim all the way round
-    const back = smooth(CHAIR_BACK.map(([x, y]) => [x * 1.2, y * 1.06]), 3);
-    scope(`${T(-150, -694, 160)} rotateX(-5deg)`, {}, () => {
-      rim(back, 54, upright(fabric));
-      const b = bounds(back);
-      plane("fabric", b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(back, b.x, b.y)}`);
-      plane("back-light", b.w, b.h, T(b.x, b.y, 0), `clip-path:${polygon(back, b.x, b.y)}`);
-    });
+    // the hub and the gas lift: a collar, the cylinder, and the thin piston that carries the seat
+    tube(0, -52, 0, { rt: 27, rb: 31, h: 50, tones: metal });
+    tube(0, -100, 0, { rt: 19, rb: 21, h: 86, tones: metal });
+    tube(0, -184, 0, { rt: 12, rb: 12, h: 80, tones: metal });
+    // under the seat: the mechanism's plate and the height lever
+    tube(0, -258, 0, { rt: 78, rb: 46, h: 22, tones: dim });
+    pipe([[40, -262, -30], [176, -250, -58]], 5, dim);
+    // the far arm: only the end of its pad shows past the back
+    pipe([[-196, -472, 124], [-196, -472, -140]], 17, pad);
+    // the seat: a deep cushion, turned under at the bottom and over at the top
+    solid({ at: [0, -272, -34], e1: [1, 0, 0], e2: [0, 0, 1], e3: [0, -1, 0] }, roundRect(332, 314, 84, 4), [[0.94, 0], [1, 40], [0.93, 62]], fabric, { cap: "fabric", light: "seat-light" });
+    // the near arm: from behind the back, along under the pad, down in a curve and back under the seat
+    const ax = 186;
+    pipe(curve([[ax - 26, -452, 176], [ax - 4, -452, 96], [ax, -452, -20], [ax, -452, -150], [ax, -440, -186], [ax, -404, -204], [ax, -340, -204], [ax - 4, -292, -190], [ax - 22, -264, -150], [ax - 70, -256, -70], [60, -254, 40], [16, -254, 96]], 2), 8, metal);
+    pipe([[ax + 2, -472, 66], [ax + 2, -472, -166]], 17, pad);
+    // the bar that carries the back, from under the seat up behind it
+    pipe(curve([[0, -254, 40], [0, -256, 130], [0, -276, 190], [0, -330, 214], [0, -400, 212]], 2), 11, dim, { flat: true });
+    // the back, leaning a little: its side, the edge turning over, and the rear face inside a seam
+    const lean = (7 * Math.PI) / 180, outline = slim(smooth(CHAIR_BACK.map(([x, y]) => [(x - 125) * 1.2, (y - 176) * 1.06]), 3), 0.8);
+    solid({ at: [0, -507, 150], e1: [1, 0, 0], e2: [0, Math.cos(lean), -Math.sin(lean)], e3: [0, Math.sin(lean), Math.cos(lean)] }, outline, [[1, 0], [1, 18], [0.955, 32]], (n) => fabric(n, 0.86), { cap: "fabric", light: "back-light" });
   });
-  turn = was;
+  [turn, eye, sun] = was;
 }
 
 function buildScene(config) {

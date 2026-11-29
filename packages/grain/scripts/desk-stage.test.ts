@@ -121,7 +121,11 @@ test("the monitor keeps one shape and the page reflows into it", () => {
 test("the room is CSS 3D with real faces, and no renderer", () => {
   expect(scene).not.toMatch(/getContext|canvas|WebGL/i);
   expect(scene).toMatch(/function rim\(/);            // the monitor has a shaded rim
-  expect(scene).toMatch(/const cushion = /);            // the chair is modelled, with real rims
+  expect(scene).toMatch(/function solid\(/);          // the chair's cushions are lofted solids with turned edges
+  expect(scene).toMatch(/function pipe\(/);           // and its arms are bent tubes, not painted cut-outs
+  expect(scene).not.toMatch(/"chair-(back|seat|arm|base)"/);
+  // the shelf's outer side is drawn after its books, or the back panel is painted across it
+  expect(scene.indexOf('"oak-lit-v", depth, h, facing.right')).toBeGreaterThan(scene.indexOf('child(shelf, "book"'));
   expect(scene).toMatch(/child\(shelf, "book"/);       // the bookshelf holds real books, a shelf of them to a layer
   expect(scene).toMatch(/function cone\(/);           // the lamp's shade has real depth
   expect(scene).toMatch(/function tube\(/);           // round things are smooth cards, never facets

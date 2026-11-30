@@ -34,8 +34,14 @@
   const PAINT = ["oak", "oak-v", "oak-side", "oak-side-v", "oak-dark", "oak-lit", "oak-lit-v", "desk-top", "floor", "doors", "monitor", "neck",
     "rug", "slab-front", "slab-side", "drawer-front", "drawer-side", "picture", "plant", "books", "fabric"];
   const fetchAhead = () => {
-    const hint = (as, href) => { const link = document.createElement("link"); link.rel = "preload"; link.as = as; link.href = new URL(href, entry); document.head.append(link); return link; };
-    return [hint("style", "desk-stage.css"), ...PAINT.map((name) => hint("image", `../assets/desk-stage/day/${name}.webp`))];
+    const hint = (as, href, priority) => { const link = document.createElement("link"); link.rel = "preload"; link.as = as; link.href = new URL(href, entry); if (priority) link.fetchPriority = priority; document.head.append(link); return link; };
+    // A consumer's own picture for the wall travels with the rest, and the painted one it replaces is
+    // not asked for. Left to the plane that shows it, it was only requested once the room had been
+    // built, and on a slow connection it arrived after the camera had already uncovered the wall.
+    // It is marked low, so a server that orders its replies sends it behind the paint the room waits for.
+    const own = root.getAttribute("data-desk-stage-picture");
+    return [hint("style", "desk-stage.css"), ...PAINT.filter((name) => !(own && name === "picture")).map((name) => hint("image", `../assets/desk-stage/day/${name}.webp`)),
+      ...(own ? [hint("image", new URL(own, location.href), "low")] : [])];
   };
   const out = () => {
     if (!supported()) return Promise.resolve(false);

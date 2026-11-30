@@ -580,15 +580,19 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   document.head.append(css);
   const artBase = new URL("../assets/desk-stage/day/", entry);
   // decoded here so the first frame of the room is whole; the stylesheet names the same files
-  let art = ART.map((name) => { const img = new Image(); img.src = new URL(name + ".webp", artBase); return img; });
   const config = { picture: root.getAttribute("data-desk-stage-picture") || "", books: readBooks(root) };
+  let art = ART.filter((name) => !(config.picture && name === "picture")).map((name) => { const img = new Image(); img.src = new URL(name + ".webp", artBase); return img; });
+  const painted = art.map((img) => img.decode());
+  // A consumer's own picture is decoded with the rest but never waited for: it is theirs, of any
+  // size, and the room does not stand still for it.
+  if (config.picture) { const own = new Image(); own.src = config.picture; own.decode().catch(() => {}); art.push(own); }
   // The planes need no paint to be made, so they are made now, while the stylesheet and the paint
   // are still on their way, and the wait for the network hides the work. They join the document
   // only when the entry starts.
   probeZoom(Math.max(innerHeight / FRAME.h, innerWidth / FRAME.maxW));
   let scene = buildScene(config);
   try {
-    await Promise.all([styleReady, ...art.map((img) => img.decode())]);
+    await Promise.all([styleReady, ...painted]);
   } catch (error) {
     css.remove();
     throw error;

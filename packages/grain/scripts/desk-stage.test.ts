@@ -151,7 +151,14 @@ test("the bootstrap only imports the scene on entry and never constructs the rig
   // the hints name exactly the paint the scene decodes
   const list = (src: string, name: string) => JSON.parse(src.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))![1]);
   expect(list(js, "PAINT")).toEqual(list(scene, "ART"));
-  expect(scene).toMatch(/await Promise\.all\(\[styleReady, \.\.\.art\.map\(\(img\) => img\.decode\(\)\)\]\)/);
+  expect(scene).toMatch(/const painted = art\.map\(\(img\) => img\.decode\(\)\);/);
+  expect(scene).toMatch(/await Promise\.all\(\[styleReady, \.\.\.painted\]\)/);
+  // a consumer's own picture replaces the painted one in both lists, travels with the rest, and is
+  // decoded but never waited for
+  expect(js).toMatch(/PAINT\.filter\(\(name\) => !\(own && name === "picture"\)\)/);
+  expect(js).toMatch(/hint\("image", new URL\(own, location\.href\), "low"\)/);
+  expect(scene).toMatch(/ART\.filter\(\(name\) => !\(config\.picture && name === "picture"\)\)/);
+  expect(scene.indexOf("art.push(own)")).toBeGreaterThan(scene.indexOf("const painted ="));
   expect(scene).toMatch(/listeners\.abort\(\)/);
   expect(scene).toMatch(/css\.remove\(\)/);
   expect(scene).toMatch(/art = null/);

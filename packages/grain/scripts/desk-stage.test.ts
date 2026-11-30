@@ -151,7 +151,14 @@ test("the bootstrap only imports the scene on entry and never constructs the rig
   // the hints name exactly the paint the scene decodes
   const list = (src: string, name: string) => JSON.parse(src.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))![1]);
   expect(list(js, "PAINT")).toEqual(list(scene, "ART"));
-  expect(scene).toMatch(/await Promise\.all\(\[styleReady, \.\.\.art\.map\(\(img\) => img\.decode\(\)\)\]\)/);
+  expect(scene).toMatch(/const painted = art\.map\(\(img\) => img\.decode\(\)\);/);
+  expect(scene).toMatch(/await Promise\.all\(\[styleReady, \.\.\.painted\]\)/);
+  // a consumer's own picture replaces the painted one in both lists, travels with the rest, and is
+  // decoded but never waited for
+  expect(js).toMatch(/PAINT\.filter\(\(name\) => !\(own && name === "picture"\)\)/);
+  expect(js).toMatch(/hint\("image", new URL\(own, location\.href\), "low"\)/);
+  expect(scene).toMatch(/ART\.filter\(\(name\) => !\(config\.picture && name === "picture"\)\)/);
+  expect(scene.indexOf("art.push(own)")).toBeGreaterThan(scene.indexOf("const painted ="));
   expect(scene).toMatch(/listeners\.abort\(\)/);
   expect(scene).toMatch(/css\.remove\(\)/);
   expect(scene).toMatch(/art = null/);
@@ -191,7 +198,10 @@ test("the chair's planes are held at rest while the chair is clear, and its fade
 
 test("the planes are built during the wait and join the document once, as the staged room", () => {
   expect(scene.indexOf("let scene = buildScene(config);")).toBeLessThan(scene.indexOf("await Promise.all([styleReady"));
-  expect(scene).toMatch(/setView\(VIEW\.in\);[\s\S]{0,260}root\.append\(\.\.\.scene\);\s*page\.inert = true;\s*page\.scrollTop = y;/);
+  expect(scene).toMatch(/setView\(VIEW\.in\);[\s\S]{0,260}root\.append\(\.\.\.scene\);\s*page\.inert = true;/);
+  // the scroll hand-over forces a style pass, so it waits for the planes' first pose: one pass, not two
+  expect(scene).toMatch(/root\.setAttribute\("data-warm", ""\);\s*aim\(\);[\s\S]{0,400}page\.scrollTop = y;/);
+  expect(scene.indexOf("page.scrollTop = y;")).toBeGreaterThan(scene.indexOf('root.setAttribute("data-warm", "");'));
   expect(scene.match(/root\.append\(\.\.\.scene\)/g)).toHaveLength(1);
 });
 
@@ -279,4 +289,23 @@ test("the sleeping cat breathes z's, which begin from nothing once the room is a
   expect(css).toMatch(/\[data-m="cat-z"\] \{[^}]*opacity: 0;/);
   expect(css).toMatch(/\.desk-stage\[data-live\]:not\(\[data-still\]\) \[data-m="cat-z"\] \{ animation: desk-zzz 4\.5s ease-out infinite; \}/);
   expect(css).toMatch(/@keyframes desk-zzz \{\s*0% \{ opacity: 0;/);
+});
+
+test("a solid's strips are laid on by a matrix and not cut by a clip-path, and the strips nothing shows are not built", () => {
+  // A clip-path that is not a rectangle is a mask layer and a surface of its own for every plane
+  // that carries one. The strips of the seat and the back were sixty of them.
+  const solid = scene.slice(scene.indexOf("function solid("), scene.indexOf("// small seeded random"));
+  expect(solid).toContain("warp(");
+  expect(solid.slice(solid.indexOf("const strip ="), solid.indexOf("const face ="))).not.toContain("clip-path");
+  expect(scene).toMatch(/function warp\([^)]*\)\s*\{[\s\S]*?\(fw \* Z\) \/ size[\s\S]*?matrix3d\(/);
+  // found by hiding each plane in turn; they are named by edge, and the chair's builders take them
+  expect(scene).toContain("const CHAIR_UNSEEN =");
+  expect(scene.match(/unseen: CHAIR_UNSEEN\.(seat|back|bar)/g)?.length).toBe(3);
+});
+
+test("the room keeps its 160 ms behind the page before the camera moves", () => {
+  // Measured: a hold of 120 ms or less shows no blank plane, yet leaves every frame at rest a tenth
+  // to a fifth dearer, because the planes were not all painted at their resting size. 140 and up do not.
+  const entry = scene.slice(scene.indexOf("async function zoomOut()"), scene.indexOf("async function zoomIn()"));
+  expect(entry).toMatch(/await nextFrame\(\); await new Promise\(\(r\) => setTimeout\(r, 160\)\);/);
 });

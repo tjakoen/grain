@@ -294,7 +294,14 @@ const results = await page.evaluate(async ({ b64, jobs }) => {
       // The rug is the reference's own pile. A clear patch of it, pulled out to the depth it covers
       // on the floor, is laid across an oval and the edge is combed out into tufts of the same paint.
       c = Object.assign(document.createElement("canvas"), { width: job.w, height: job.h });
-      const g = c.getContext("2d"), cx = job.w / 2, cy = job.h / 2, rx = cx - 30, ry = cy - 26;
+      const g = c.getContext("2d"), cx = job.w / 2, cy = job.h / 2, rx = cx - 34, ry = cy - 66;
+      // The outline, as a share of the slab's radius at each angle. Along the back and the front it
+      // rolls in and out by a good deal more than at the ends: the camera sees those two edges at a
+      // low angle, pressed to a seventh of their depth, and a gentle wobble there reads as a ruled
+      // line. The pile and its tufts stop well short of the picture's edge, which used to cut the
+      // longest tufts off straight.
+      const sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.66);
+      const edge = (a) => 0.86 + 0.035 * Math.sin(a * 7 + 1) + 0.028 * Math.sin(a * 13 + 2) + 0.02 * Math.sin(a * 23) + 0.012 * Math.sin(a * 41) + Math.pow(Math.abs(Math.sin(a)), 1.5) * (0.075 * Math.sin(a * 5 + 0.6) + 0.05 * Math.sin(a * 9 + 2.1) + 0.03 * Math.sin(a * 15 + 4));
       // Three clear stretches of the reference's pile. Each is seen at a low angle there, so on the
       // floor it is pulled out along the depth by the factor the camera will press it back by, and
       // the strands stand up again. They are laid like bricks with only their edges feathered, so
@@ -317,14 +324,16 @@ const results = await page.evaluate(async ({ b64, jobs }) => {
       const paint = g.getImageData(0, 0, job.w, job.h);
       g.globalCompositeOperation = "destination-in"; g.filter = "blur(0.7px)"; g.beginPath();
       // a rounded slab rather than an oval, like the reference's
-      for (let i = 0; i <= 240; i++) { const a = (i / 240) * Math.PI * 2, wob = 0.9 + 0.035 * Math.sin(a * 7 + 1) + 0.028 * Math.sin(a * 13 + 2) + 0.02 * Math.sin(a * 23) + 0.012 * Math.sin(a * 41), sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62); g.lineTo(cx + sq(Math.cos(a)) * rx * wob, cy + sq(Math.sin(a)) * ry * wob); }
+      for (let i = 0; i <= 360; i++) { const a = (i / 360) * Math.PI * 2, wob = edge(a); g.lineTo(cx + sq(Math.cos(a)) * rx * wob, cy + sq(Math.sin(a)) * ry * wob); }
       g.fill(); g.filter = "none"; g.globalCompositeOperation = "source-over"; g.lineCap = "round";
       for (let n = 0; n < 3400; n++) {                    // tufts along the edge, in colours taken from the pile itself
-        const a = rnd() * Math.PI * 2, r = 0.82 + rnd() * 0.13, sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.62), x = cx + sq(Math.cos(a)) * rx * r, y = cy + sq(Math.sin(a)) * ry * r, i = ((y | 0) * job.w + (x | 0)) * 4;
-        const dir = Math.atan2(Math.sin(a) * rx * 2.4, Math.cos(a) * ry) + (rnd() - 0.5) * 0.9, len = (8 + rnd() * 15) * (1 + 2.2 * Math.abs(Math.sin(dir)));
+        const a = rnd() * Math.PI * 2, r = edge(a) * (0.9 + rnd() * 0.14), x = cx + sq(Math.cos(a)) * rx * r, y = cy + sq(Math.sin(a)) * ry * r, i = ((y | 0) * job.w + (x | 0)) * 4;
+        const dir = Math.atan2(Math.sin(a) * rx * 2.4, Math.cos(a) * ry) + (rnd() - 0.5) * 0.9, len = (8 + rnd() * 15) * (1 + 1.3 * Math.abs(Math.sin(dir)));
         g.strokeStyle = `rgba(${paint.data[i]},${paint.data[i + 1]},${paint.data[i + 2]},${0.55 + rnd() * 0.4})`; g.lineWidth = 1.6 + rnd() * 2.2;
         g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(dir + 0.35) * len * 0.5, y + Math.sin(dir + 0.35) * len * 0.5, x + Math.cos(dir) * len, y + Math.sin(dir) * len); g.stroke();
       }
+      // and whatever still reaches the picture's edge thins out before it
+      g.globalCompositeOperation = "destination-in"; const fy = g.createLinearGradient(0, 0, 0, job.h); fy.addColorStop(0, "rgba(0,0,0,0)"); fy.addColorStop(0.04, "#000"); fy.addColorStop(0.96, "#000"); fy.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = fy; g.fillRect(0, 0, job.w, job.h); g.globalCompositeOperation = "source-over";
     }
     outs[job.name] = c.toDataURL("image/webp", job.q);
   }

@@ -286,13 +286,13 @@ function buildRoom(config) {
   soft(3, "view", 1700, 1500, facing.front(vx, vy, vz));
   // clouds, far off and slow
   [[420, 300, 520, 180, 80], [860, 210, 600, 200, 110], [640, 600, 460, 150, 95]].forEach(([cx, cy, w, h, secs], i) => {
-    child(soft(3, "", w, h, facing.front(vx + cx, vy + cy, vz)), "cloud", `inset:0;animation-duration:${secs}s;animation-delay:${-i * 30}s`);
+    child(soft(3, "", w, h, facing.front(vx + cx, vy + cy, vz)), "cloud", `inset:0;animation-duration:${secs * 2}s`);
   });
   soft(2, "", 1700, 1500, facing.front(vx, vy, vz), `background-image:${TREE}`);
   // every spray of leaves is a plane of its own with one moving layer inside it, so it rustles apart from the rest
   SPRAYS.forEach(([cx, cy], i) => {
     const w = 430, h = 340, spray = plane("", w, h, facing.front(vx + cx - w / 2, vy + cy - h / 2, vz));
-    child(spray, "", `inset:0;background:${foliage(21 + i, w, h, 150)} 0 0/100% 100%;animation-duration:${4.2 + (i % 4) * 0.9}s;animation-delay:${-i * 1.1}s`, { class: "desk-stage__spray" });
+    child(spray, "", `inset:0;background:${foliage(21 + i, w, h, 150)} 0 0/100% 100%;animation-duration:${(4.2 + (i % 4) * 0.9) * 2}s;animation-delay:${(i * 0.37).toFixed(2)}s`, { class: "desk-stage__spray" });
   });
   // The walls and the floor are soft surfaces, so they are painted small and scaled up. At full
   // size these four planes alone outran the browser's layer memory, and it kept throwing their
@@ -301,6 +301,8 @@ function buildRoom(config) {
   // with a fixed draw order, can never fight the surface for depth.
   soft(4, "wall", W, H, facing.front(LEFT, CEIL, WALL), `clip-path:path(evenodd,"M0 0H${W / 4}V${H / 4}H0Z M${(WIN.x0 - LEFT) / 4} ${(WIN.y0 - CEIL) / 4}h${hw / 4}v${hh / 4}h${-hw / 4}Z")`);
   plane("skirt", W, 40, facing.front(LEFT, FLOOR - 40, WALL));
+  // the desk shades the wall behind it: deepest up under the slab, thinning toward the floor and at both ends
+  soft(4, "desk-wall", DESK.x1 - DESK.x0 + 120, FLOOR - DESK.top + 40, facing.front(DESK.x0 - 60, DESK.top - 40, WALL));
   soft(4, "pool-soft", 520, 900, facing.front(-1930, -230, WALL));
   plane("", 1400, 240, facing.front(-1836, -640, WALL), `background-image:${lights()}`);
   soft(4, "mon-cast", SCREEN.w + 240, SCREEN.h + 250, facing.front(SCREEN.x - SCREEN.w / 2 - 210, SCREEN.y - SCREEN.h / 2 - 70, WALL));
@@ -312,10 +314,13 @@ function buildRoom(config) {
   soft(4, "wall-side", 1520, H, facing.right(LEFT, CEIL, 900));
   plane("skirt", 1520, 40, facing.right(LEFT, FLOOR - 40, 900));
   soft(4, "floor", W, 1520, facing.top(LEFT, FLOOR, WALL));
-  soft(4, "under-desk", DESK.x1 - DESK.x0 - 20, 560, facing.top(DESK.x0 + 10, FLOOR, DESK.back - 60));
-  soft(6, "rug-shadow", 1560, 940, facing.top(-1880, FLOOR, -410));
-  soft(2, "rug", 1447, 840, facing.top(-1866, FLOOR, -360));
-  soft(2, "rug", 1447, 840, facing.top(-1866, FLOOR - 9, -360));
+  soft(4, "under-desk", DESK.x1 - DESK.x0 + 160, 760, facing.top(DESK.x0 - 80, FLOOR, WALL));
+  // The rug lies from under the desk to a little in front of the chair, and its front edge stops
+  // inside the frame. It ran off the bottom of the window, which cut it straight.
+  soft(6, "rug-shadow", 1500, 780, facing.top(-1852, FLOOR, -380));
+  soft(2, "rug", 1447, 900, facing.top(-1866, FLOOR, -440));
+  soft(2, "rug", 1447, 900, facing.top(-1866, FLOOR - 9, -440));
+  soft(4, "under-desk-rug", 1000, 420, facing.top(DESK.x0 - 60, FLOOR - 9.5, -360));     // the same shade, where it lies on the rug's pile
   soft(4, "pool", 560, 380, facing.top(CHAIR.x - 290, FLOOR - 10, CHAIR.z - 190));
   // the window: reveals, a recessed frame, the sill, the curtain and its rod
   plane("reveal", WIN.deep, hh, facing.left(WIN.x1, WIN.y0, WALL - WIN.deep));
@@ -367,14 +372,31 @@ function buildShelf(config) {
   config.books.then((list) => {
     const titles = list.length ? list : Array.from({ length: 14 }, () => ""), per = Math.ceil(titles.length / rows.length);
     rows.forEach(([shelf, room], row) => {
-      const mine = titles.slice(row * per, (row + 1) * per), bw = Math.max(26, Math.min(46, Math.floor((inner - 22) / Math.max(mine.length, 1)) - 2));
-      let bx = 5 + r() * 8;
+      const mine = titles.slice(row * per, (row + 1) * per), bw = Math.max(26, Math.min(44, Math.floor((inner - 22) / Math.max(mine.length, 1)) - 2));
+      // how much of a book's top the camera sees: none on the row above eye level, more on each row below it
+      const seen = row ? 2 + row * 2 : 0, pick = () => paint[(r() * paint.length) | 0];
+      let bx = 5 + r() * 6;
       mine.forEach((title, i) => {
-        const w2 = bw - Math.round(r() * 6), bh = Math.round(room * (0.74 + r() * 0.22)), color = paint[(row * per + i * 5 + ((r() * 3) | 0)) % paint.length], pale = parseInt(color.slice(1, 3), 16) > 170;
-        const book = child(shelf, "book", `left:${bx}px;bottom:0;width:${w2}px;height:${bh}px;--c:${color}`);
-        if (title) book.appendChild(el("b", { class: "desk-stage__title" }, `left:${(w2 - 14) / 2}px;top:8px;width:14px;height:${bh - 16}px;color:${pale ? "rgb(58 38 26/.82)" : "rgb(250 244 232/.9)"}`)).textContent = title;
-        bx += w2 + 1.5;
+        const w2 = Math.round(bw * (0.72 + r() * 0.28)), bh = Math.round(room * (0.66 + r() * 0.3) - seen), color = paint[(row * per + i * 5 + ((r() * 3) | 0)) % paint.length], pale = parseInt(color.slice(1, 3), 16) > 170;
+        // on every other row the last book leans on the one before it
+        const lean = i === mine.length - 1 && i > 1 && row % 2 === 1 && bx + w2 + bh * 0.2 < inner - 4;
+        if (lean) bx += bh * 0.17;
+        const book = child(shelf, "book", `left:${px(bx)};bottom:0;width:${w2}px;height:${bh}px;--c:${color};--t:${seen}px${lean ? ";transform:rotate(-9deg);transform-origin:0 100%" : ""}`,
+          { ...(seen ? { "data-top": "" } : {}), ...(r() < 0.6 ? { "data-band": r() < 0.5 ? "a" : "b" } : {}) });
+        if (title) book.appendChild(el("b", { class: "desk-stage__title" }, `left:${(w2 - 14) / 2}px;top:${w2 < 26 ? 12 : 8}px;width:14px;height:${bh - 22}px;color:${pale ? "rgb(58 38 26/.82)" : "rgb(250 244 232/.9)"}`)).textContent = title;
+        bx += w2 + 1.5 + (lean ? 3 : 0);
       });
+      // A row the reading list leaves short is not left as dark shelf: two or three books lie flat
+      // in what is over. They carry no title, since every title on the shelf is the list's.
+      const over = inner - bx - 8;
+      if (over > 46) {
+        let up = 0;
+        for (let k = 0, n = 2 + ((r() * 2) | 0); k < n; k++) {
+          const lw = Math.min(over, 104) - k * 7 - r() * 8, lh = 13 + r() * 6;
+          child(shelf, "book", `left:${px(bx + 4 + k * 3)};bottom:${px(up)};width:${px(lw)};height:${px(lh)};--c:${pick()}`, { "data-flat": "" });
+          up += lh;
+        }
+      }
     });
   });
   // the right panel's outer face, in the window's light above the desk and in the desk's shade below it
@@ -385,11 +407,13 @@ function buildShelf(config) {
   plane("oak-v", side, h, facing.front(x, top, z), "", { "data-ink": "soft" });
   plane("oak-v", side, h, facing.front(x + w - side, top, z), "", { "data-ink": "soft" });
   plane("plant", 313, 753, facing.front(x - 177, top - 164, z + 1.5));
-  // the cat, asleep on the shelf: the body breathes and the tail swings off the edge
+  // the cat, asleep on the shelf: the body breathes, the tail swings off the edge and z's float up from it
   const cat = plane("", 280, 190, facing.front(x + 60, top - 146, z - 80), "", { "data-part": "cat" });
   child(cat, "cat-tail", "");
   child(cat, "cat-body", "");
   child(cat, "cat-head", "");
+  // it is asleep: three z's leave its head one after another, grow as they rise, and fade
+  for (let i = 0; i < 3; i++) child(cat, "cat-z", `animation-delay:${(i * 1.5).toFixed(1)}s`).textContent = "z";
 }
 
 function buildDesk() {
@@ -423,7 +447,10 @@ function buildDeskTop() {
   const y = DESK.top;
   buildMonitor();
   // the books under the window, as the reference paints them, and the lamp beside them
-  plane("books", 202, 108, `${T(-352, y - 108, -330)} rotateY(${-REST.yaw}deg)`);
+  // It is a flat painting and stays one. What seats it on the desk is where it stands, a little in
+  // from the back edge, and the shade it casts on the desk top, away from the window: left and forward.
+  soft(3, "stack-shade", 340, 150, facing.top(-470, y - 0.7, -286));
+  plane("books", 202, 108, `${T(-352, y - 108, -240)} rotateY(${-REST.yaw}deg)`);
   buildLamp();
   sprig(-1250, y, -400, 0.8);
   // the mug and its steam
@@ -431,10 +458,13 @@ function buildDeskTop() {
   pipe(curve([[22, -56], [46, -54], [56, -36], [48, -18], [22, -14]].map(([dx, dy]) => vadd([-420, y + dy, -170], right, dx)), 2), 5.5, clay);
   tube(-420, y, -170, { rt: 30, rb: 27, h: 68, tones: clay, cap: "coffee" });
   // steam: three wisps that leave the coffee's surface and thin out above it
-  for (let i = 0; i < 3; i++) plane("", 56, 150, `${facing.camera(-420, y - 64 - 150, -170)} translateX(-28px)`, "", { class: "desk-stage__steam" }).appendChild(el("b", {}, `animation-delay:${-i * 1.6}s;--drift:${(i - 1) * 7}px`));
+  for (let i = 0; i < 3; i++) plane("", 56, 150, `${facing.camera(-420, y - 64 - 150, -170)} translateX(-28px)`, "", { class: "desk-stage__steam" }).appendChild(el("b", {}, `animation-delay:${i * 1.5}s;--drift:${(i - 1) * 7}px`));
   // keyboard, mouse, and a notepad with its pen at the left end
   box(-976, y - 10, -140, 385, 10, 100, { t: ["keys"], r: ["white", "border-radius:3px"], f: ["white", "border-radius:3px"] });
-  box(-575, y - 13, -95, 42, 13, 68, { t: ["white-top", "border-radius:21px"], r: ["white", "border-radius:6px"], f: ["white", "border-radius:6px 6px 3px 3px"] });
+  // the mouse: a low dome on a card turned to the camera, as the round pieces are, so it is the same
+  // rounded shape from every angle the camera reaches, over the shade it lays on the desk
+  plane("mouse-shade", 76, 84, facing.top(-594, y - 0.6, -104), "border-radius:50%");
+  plane("mouse", 56, 20, `${facing.camera(-554, y - 20, -61)} translateX(-28px)`);
   box(-1330, y - 9, -200, 150, 9, 190, { t: ["notepad"], r: ["pages"], f: ["pages"] });
   plane("pen", 130, 9, `${T(-1158, y - 10, -90)} rotateX(90deg) rotateZ(-24deg)`);
 }
@@ -738,7 +768,9 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     await move(1, still ? 0 : MS.zoom);
     if (listeners.signal.aborted) return false;
     busy = false;
+    look.t0 = performance.now();                  // the drift and the lean begin here, from the resting pose
     root.setAttribute("data-idle", "");
+    root.setAttribute("data-live", "");           // the room's small motions begin, each from its own rest
     syncMotion();
     watchFrames();
     return true;
@@ -747,9 +779,10 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   async function zoomIn() {
     if (view() !== VIEW.out) return false;
     busy = true;
-    cam.rx = cam.ry = 0;
     root.removeAttribute("data-idle");
-    // the orbit eases out as the camera goes in, since both are scaled by how far out it is
+    // The orbit is left where it is and eases out as the camera goes in, since the lens scales it by
+    // how far out the camera is. Set to zero here, the room swung back to its resting angle in one
+    // frame before the move began. The small motions hold their pose for the way in (desk-stage.css).
     setView(VIEW.in);
     front.t0 = performance.now(); front.from = 0; front.until = front.t0 + CLEAR.in;
     await move(0, reduced() ? 0 : MS.zoom);
@@ -766,7 +799,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     for (const n of scene) n.remove();
     scene = art = null;
     for (const prop of ["transform", "width", "height"]) page.style.removeProperty(prop);
-    for (const attr of ["data-snap", "data-warm", "data-still", "data-idle"]) root.removeAttribute(attr);
+    for (const attr of ["data-snap", "data-warm", "data-still", "data-idle", "data-live"]) root.removeAttribute(attr);
     for (const name of VARS) root.style.removeProperty(name);
     setView(VIEW.flat);
     html.removeAttribute("data-desk-stage-lock");
@@ -799,9 +832,15 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     if (listeners.signal.aborted) return;
     requestAnimationFrame(wander);
     if (view() !== VIEW.out || busy || cam.u < 1) return;
-    const quiet = root.hasAttribute("data-still"), t = (now - look.t0) / 1000;
-    const ry = quiet ? 0 : look.x * ORBIT.yaw + Math.sin(t / 5.2) * ORBIT.drift, rx = quiet ? 0 : -look.y * ORBIT.pitch + Math.sin(t / 7.9) * ORBIT.drift * 0.3;
-    const calm = now - look.moved > 700;      // only the drift is moving the camera
+    // t counts from the moment the move ended, so the drift starts at the resting pose, and both
+    // the drift and the lean are let in over the first second and a half. Without that the camera
+    // set off toward the pointer at full speed on the frame the move ended.
+    const quiet = root.hasAttribute("data-still"), t = Math.max(0, (now - look.t0) / 1000), g = Math.min(1, t / 1.5), gain = g * g * (3 - 2 * g);
+    const ry = quiet ? 0 : (look.x * ORBIT.yaw + Math.sin(t / 5.2) * ORBIT.drift) * gain, rx = quiet ? 0 : (-look.y * ORBIT.pitch + Math.sin(t / 7.9) * ORBIT.drift * 0.3) * gain;
+    // only the drift is moving the camera: the pointer is still and the camera has caught up with it.
+    // Then it is written every other frame. While it still has a way to go it is written every frame,
+    // or the way there is a run of steps.
+    const calm = now - look.moved > 700 && Math.abs(ry - cam.ry) < 0.08 && Math.abs(rx - cam.rx) < 0.08;
     if (calm && now - look.wrote < 32) return;
     const ease = calm ? 0.11 : 0.055, dy = (ry - cam.ry) * ease, dx = (rx - cam.rx) * ease;
     if (Math.abs(dy) < 0.0006 && Math.abs(dx) < 0.0006) return;

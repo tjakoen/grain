@@ -220,3 +220,63 @@ test("the ivy grows out of its pot: the mound is drawn before the pot and the vi
   expect(ivy).toMatch(/sy = 92/);                                 // every vine starts inside the rim, which spans 88 to 102
   expect(ivy).toMatch(/const sx = 240 \+ r\(\) \* 40/);          // and between its sides, 228 to 296
 });
+
+test("the room's small motions begin from rest, and nothing jumps where a move begins or ends", () => {
+  // every loop starts and ends at the pose its piece is painted in, so starting one moves nothing
+  expect(css).toMatch(/@keyframes desk-cloud \{ 0%, 100% \{ transform: translateX\(0\); \}/);
+  expect(css).toMatch(/@keyframes desk-rustle \{ 0%, 100% \{ transform: rotate\(0deg\) translate\(0, 0\); \}/);
+  expect(css).toMatch(/@keyframes desk-tail \{\s*0%, 100% \{ transform: rotate\(0deg\); \}/);
+  expect(css).not.toMatch(/animation[^;{}]*alternate/);
+  // and none is started part way through: a negative delay is a jump on the frame the camera rests
+  expect(scene).not.toMatch(/animation-delay:\$\{-/);
+  // they run once the camera has come to rest, and hold their pose on the way back in
+  expect(scene).toMatch(/root\.setAttribute\("data-idle", ""\);\s*root\.setAttribute\("data-live", ""\);/);
+  expect(css).toMatch(/\.desk-stage\[data-live\]:not\(\[data-idle\]\) > i b \{ animation-play-state: paused; \}/);
+  expect(css).not.toMatch(/\[data-view="out"\]\[data-idle\]:not\(\[data-still\]\)/);
+  expect(scene).toMatch(/"data-idle", "data-live"\]/);
+  // the camera: the drift and the lean are let in from the resting pose, counted from the end of the move
+  expect(scene).toMatch(/look\.t0 = performance\.now\(\);[^\n]*\n\s*root\.setAttribute\("data-idle", ""\)/);
+  expect(scene).toMatch(/gain = g \* g \* \(3 - 2 \* g\)/);
+  expect(scene).toMatch(/Math\.sin\(t \/ 5\.2\) \* ORBIT\.drift\) \* gain/);
+  // and the way in leaves the orbit to ease out with the lens, where it was once set to zero in one frame
+  const zoomIn = scene.slice(scene.indexOf("async function zoomIn()"), scene.indexOf("function dispose()"));
+  expect(zoomIn).not.toMatch(/cam\.rx = cam\.ry = 0/);
+  expect(scene).toMatch(/rotateX\(\$\{rx \* v\}deg\) rotateY\(\$\{\(REST\.yaw \+ ry\) \* v\}deg\)/);
+});
+
+test("the desk's small things: a round mouse, a stack that casts a shade, soft shade under the desk", () => {
+  // the mouse is a dome on a card turned to the camera, not a box
+  expect(scene).toMatch(/plane\("mouse", 56, 20, `\$\{facing\.camera\(/);
+  expect(scene).not.toMatch(/"white-top", "border-radius:21px"/);
+  expect(css).toMatch(/\[data-m="mouse"\] \{ border-radius: 50% 50% 42% 42% \/ 92% 92% 8% 8%;/);
+  // the painted stack stays one flat plane, standing in from the back edge, with its shade drawn before it
+  expect(scene.match(/plane\("books",/g)).toHaveLength(1);
+  expect(scene.indexOf('soft(3, "stack-shade"')).toBeLessThan(scene.indexOf('plane("books",'));
+  expect(scene.indexOf('soft(3, "stack-shade"')).toBeGreaterThan(scene.indexOf("buildMonitor();\n"));
+  // the shade under the desk is soft surfaces with thinned ends, on the wall, the floor and the rug
+  for (const m of ["desk-wall", "under-desk", "under-desk-rug"]) {
+    expect(scene).toMatch(new RegExp(`soft\\(4, "${m}",`));
+    expect(css).toMatch(new RegExp(`\\[data-m="${m}"\\] \\{ background: linear-gradient\\(180deg,[^}]*mask-image: linear-gradient\\(90deg, transparent,`));
+  }
+  expect(scene.indexOf('soft(4, "under-desk-rug"')).toBeGreaterThan(scene.indexOf('soft(2, "rug", 1447, 900, facing.top(-1866, FLOOR - 9'));
+});
+
+test("the shelf's books read as books and every title is still the reading list's", () => {
+  expect(scene).toMatch(/"data-band": r\(\) < 0\.5 \? "a" : "b"/);
+  expect(scene).toMatch(/const seen = row \? 2 \+ row \* 2 : 0/);      // no top on the row above eye level
+  expect(scene).toMatch(/transform:rotate\(-9deg\);transform-origin:0 100%/);
+  expect(css).toMatch(/\[data-m="book"\]\[data-top\]::before \{/);
+  expect(css).toMatch(/\[data-m="book"\]\[data-flat\] \{/);
+  // the books that fill a short row carry no title
+  const fill = scene.slice(scene.indexOf("const over = inner - bx - 8;"), scene.indexOf("// the right panel's outer face"));
+  expect(fill).toMatch(/\{ "data-flat": "" \}/);
+  expect(fill).not.toMatch(/desk-stage__title|textContent/);
+  expect(scene.match(/\.textContent = title/g)).toHaveLength(1);
+});
+
+test("the sleeping cat breathes z's, which begin from nothing once the room is at rest", () => {
+  expect(scene).toMatch(/child\(cat, "cat-z", `animation-delay:\$\{\(i \* 1\.5\)\.toFixed\(1\)\}s`\)\.textContent = "z"/);
+  expect(css).toMatch(/\[data-m="cat-z"\] \{[^}]*opacity: 0;/);
+  expect(css).toMatch(/\.desk-stage\[data-live\]:not\(\[data-still\]\) \[data-m="cat-z"\] \{ animation: desk-zzz 4\.5s ease-out infinite; \}/);
+  expect(css).toMatch(/@keyframes desk-zzz \{\s*0% \{ opacity: 0;/);
+});

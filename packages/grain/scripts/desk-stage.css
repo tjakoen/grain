@@ -18,6 +18,7 @@
   --ds-P: 1900px; --ds-ox: 50vw; --ds-oy: 50vh;
   --ds-zx: 50vw; --ds-zy: 50vh;   /* the same origin, for a plane painted under CSS zoom */
   --c: #8d6249;                   /* a book's cloth; each book sets its own */
+  --t: 0px;                      /* how much of a book's top the camera sees; each row sets its own */
   --drift: 0px;                   /* how far a wisp of steam leans; each wisp sets its own */
 
   /* the day palette, read off the painting */
@@ -121,7 +122,13 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 [data-m="pool-soft"] { background: radial-gradient(closest-side, rgb(58 36 22 / 0.34), transparent); }
 [data-m="shade-under"] { background: linear-gradient(180deg, rgb(48 30 18 / 0.3), rgb(48 30 18 / 0.1) 50%, transparent); }
 [data-m="shade-wall"] { background: linear-gradient(90deg, rgb(48 30 18 / 0.26), rgb(48 30 18 / 0.1) 45%, transparent); }
-[data-m="under-desk"] { background: linear-gradient(180deg, rgb(48 30 18 / 0.66) 50%, transparent); }
+/* The shade under the desk is three soft planes: on the wall behind it, on the floor, and on the rug's
+   pile. Each is deepest at the back, up under the slab, falls away toward the front, and is thinned
+   at both ends by a mask, so none of them shows an edge. */
+[data-m="desk-wall"] { background: linear-gradient(180deg, transparent, rgb(52 32 20 / 0.34) 16%, rgb(52 32 20 / 0.3) 55%, rgb(52 32 20 / 0.36)); -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 62%, transparent 74%); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 62%, transparent 74%); }
+[data-m="under-desk"] { background: linear-gradient(180deg, rgb(48 30 18 / 0.6), rgb(48 30 18 / 0.5) 30%, rgb(48 30 18 / 0.26) 62%, rgb(48 30 18 / 0.08) 86%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+[data-m="under-desk-rug"] { background: linear-gradient(180deg, transparent, rgb(48 30 18 / 0.32) 22%, rgb(48 30 18 / 0.2) 55%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 86%, transparent); }
+[data-m="stack-shade"] { background: radial-gradient(closest-side at 60% 40%, rgb(58 36 22 / 0.62), rgb(58 36 22 / 0.34) 48%, transparent); }
 [data-m="mon-cast"] { background: radial-gradient(closest-side, rgb(74 50 34 / 0.26), transparent); }
 /* the picture on the wall: the painted one, or the consumer's own image in the same frame */
 [data-m="picture"] { background-image: url("../assets/desk-stage/day/picture.webp"); }
@@ -179,7 +186,7 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 [data-m="slab-side"] { background-image: url("../assets/desk-stage/day/slab-side.webp"); }
 [data-m="drawer-front"] { background-image: url("../assets/desk-stage/day/drawer-front.webp"); }
 [data-m="drawer-side"] { background-image: url("../assets/desk-stage/day/drawer-side.webp"); }
-[data-m="panel"] { background: linear-gradient(180deg, #3d2719, #543826 60%, #644530); box-shadow: inset 0 0 0 1px var(--ds-ink); }
+[data-m="panel"] { background: linear-gradient(180deg, #46301f, #5e4230 34%, #70513a 78%, #76563e); box-shadow: inset 0 0 0 1px var(--ds-ink); }
 [data-m="shelf-shade"] { background: linear-gradient(180deg, rgb(255 236 200 / 0.12), transparent 30%, transparent 47%, rgb(58 36 20 / 0.36) 53%, rgb(58 36 20 / 0.46)), linear-gradient(90deg, rgb(58 36 20 / 0.16), transparent 60%); }
 [data-m="shelf-back"] { background: linear-gradient(180deg, #4a3020, #5c3e2a); }
 [data-m="plant"] { background-image: url("../assets/desk-stage/day/plant.webp"); }
@@ -188,6 +195,15 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
   background: linear-gradient(90deg, rgb(40 26 16 / 0.34), transparent 16%, rgb(255 255 255 / 0.1) 46%, transparent 76%, rgb(40 26 16 / 0.3)), linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent 12%, transparent 88%, rgb(40 26 16 / 0.2)), var(--c);
   border-radius: 2px 2px 0 0; box-shadow: inset 0 0 0 1px var(--ds-ink), inset 0 0 3px var(--ds-ink-soft);
 }
+/* What makes a spine a book: bands across it, the top of its pages where the camera looks down on
+   the row, and now and then a book lying flat. All of it is paint inside the shelf's one layer. */
+[data-m="book"][data-band="a"] { background-image: linear-gradient(180deg, transparent 0 9%, rgb(255 240 210 / 0.5) 9% 10.6%, transparent 10.6% 13%, rgb(255 240 210 / 0.5) 13% 14.6%, transparent 14.6% 86%, rgb(255 240 210 / 0.5) 86% 87.6%, transparent 87.6%), linear-gradient(90deg, rgb(40 26 16 / 0.34), transparent 16%, rgb(255 255 255 / 0.1) 46%, transparent 76%, rgb(40 26 16 / 0.3)); }
+[data-m="book"][data-band="b"] { background-image: linear-gradient(180deg, transparent 0 78%, rgb(40 26 16 / 0.32) 78% 90%, transparent 90%), linear-gradient(180deg, transparent 0 6%, rgb(40 26 16 / 0.3) 6% 8%, transparent 8%), linear-gradient(90deg, rgb(40 26 16 / 0.34), transparent 16%, rgb(255 255 255 / 0.1) 46%, transparent 76%, rgb(40 26 16 / 0.3)); }
+[data-m="book"][data-top]::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--t, 0px); transform: skewX(-38deg); transform-origin: 0 100%;
+  background: linear-gradient(90deg, var(--c) 0 12%, #efe6d3 12% 88%, var(--c) 88%); box-shadow: inset 0 0 0 0.8px var(--ds-ink);
+}
+[data-m="book"][data-flat] { border-radius: 2px 0 0 2px; background: linear-gradient(90deg, transparent 0 7%, rgb(255 240 210 / 0.45) 7% 9%, transparent 9% 88%, #efe6d3 88%), linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 35%, rgb(40 26 16 / 0.26)), var(--c); }
 /* a title lettered down a painted spine */
 .desk-stage__title {
   writing-mode: vertical-rl; overflow: hidden; white-space: nowrap; text-overflow: clip;
@@ -197,6 +213,9 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 /* ---- the cat, asleep ------------------------------------------------------------------- */
 
 [data-m="cat-body"], [data-m="cat-head"], [data-m="cat-tail"] { inset: 0; background: 0 0 / 100% 100% no-repeat; }
+/* the z's of its sleep: clear until the room is at rest, so they begin from nothing */
+[data-m="cat-z"] { left: 100px; top: 40px; width: 26px; height: 26px; opacity: 0; transform-origin: 50% 100%; font: italic 700 22px/26px var(--font-smooth); text-align: center; color: rgb(86 66 52 / 0.85); }
+.desk-stage[data-still] [data-m="cat-z"]:last-child { opacity: 0.55; transform: translate3d(12px, -18px, 0); }   /* one still z, so a still cat is still asleep */
 [data-m="cat-body"] { transform-origin: 50% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M44 146C28 100 64 54 134 50C206 46 246 86 240 146Z' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><path d='M158 60C204 64 228 98 228 138' fill='none' stroke='%23bab6b3' stroke-opacity='.5' stroke-width='5' stroke-linecap='round'/><path d='M122 144C132 114 156 104 184 110' fill='none' stroke='%23544c4c' stroke-opacity='.35' stroke-width='2' stroke-linecap='round'/></svg>"); }
 [data-m="cat-head"] { transform-origin: 28% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M34 98L40 66L62 84Z M102 84L116 62L122 96Z' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><ellipse cx='78' cy='114' rx='48' ry='32' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2'/><path d='M55 116Q62 123 70 116M86 116Q93 123 101 116' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/><path d='M75 127L78 130L81 127' fill='none' stroke='%233a3334' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round'/><path d='M44 124L18 120M44 130L20 136M112 124L136 119M112 130L134 136' stroke='%23f3eee8' stroke-opacity='.75' stroke-width='1.1' stroke-linecap='round'/></svg>"); }
 [data-m="cat-tail"] { transform-origin: 82% 68%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M228 130C262 124 276 150 262 170C256 180 246 182 240 176' fill='none' stroke='%23544c4c' stroke-opacity='.75' stroke-width='17' stroke-linecap='round'/><path d='M228 130C262 124 276 150 262 170C256 180 246 182 240 176' fill='none' stroke='%239c9896' stroke-width='13' stroke-linecap='round'/></svg>"); }
@@ -217,6 +236,9 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 }
 [data-m="white"] { background: linear-gradient(180deg, #ece8e2, #c9c3bb); border-radius: 9px; box-shadow: inset 0 0 0 1.5px rgb(86 66 52 / 0.75); }
 [data-m="white-top"] { background: radial-gradient(ellipse at 60% 40%, #faf8f5, #e6e1da); border-radius: 14px; box-shadow: inset 0 0 0 1.5px rgb(86 66 52 / 0.75); }
+/* the mouse: a low dome lit from the window's side, its drawn line inside its own paint */
+[data-m="mouse"] { border-radius: 50% 50% 42% 42% / 92% 92% 8% 8%; background: radial-gradient(ellipse 70% 90% at 62% 18%, #fefdfb, #f1ede7 46%, #d9d3cb 82%, #c5beb5); box-shadow: inset 0 0 0 1.5px rgb(86 66 52 / 0.75), inset 0 -3px 3px rgb(120 104 90 / 0.3); }
+[data-m="mouse-shade"] { background: radial-gradient(closest-side, rgb(58 36 22 / 0.42), rgb(58 36 22 / 0.2) 55%, transparent); }
 [data-m="pages"] { background: repeating-linear-gradient(180deg, #f1e9da 0 3px, #d9cdb8 3px 4px); box-shadow: inset 0 0 0 1.5px rgb(86 66 52 / 0.75); }
 [data-m="notepad"] {
   background:
@@ -256,18 +278,28 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 [data-m="glow"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(255 214 150 / 0.75), transparent); opacity: 0; transition: opacity 0.7s; }
 
 /* ---- life, only at rest: steam, a sleeping cat, leaves outside ------------------------- */
-.desk-stage[data-view="out"][data-idle]:not([data-still]) .desk-stage__steam b { animation: desk-steam 4.5s linear infinite; }
-.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cat-body"] { animation: desk-breathe 3.8s ease-in-out infinite; }
-.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cat-head"] { animation: desk-nod 3.8s ease-in-out infinite; }
-.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cat-tail"] { animation: desk-tail 5.2s ease-in-out infinite; }
-.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="cloud"] { animation: desk-cloud linear infinite alternate; }
-.desk-stage[data-view="out"][data-idle]:not([data-still]) .desk-stage__spray { animation-name: desk-rustle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate; }
+.desk-stage[data-live]:not([data-still]) .desk-stage__steam b { animation: desk-steam 4.5s linear infinite; }
+.desk-stage[data-live]:not([data-still]) [data-m="cat-body"] { animation: desk-breathe 3.8s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]) [data-m="cat-head"] { animation: desk-nod 3.8s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]) [data-m="cat-z"] { animation: desk-zzz 4.5s ease-out infinite; }
+.desk-stage[data-live]:not([data-still]) [data-m="cat-tail"] { animation: desk-tail 5.2s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]) [data-m="cloud"] { animation-name: desk-cloud; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.desk-stage[data-live]:not([data-still]) .desk-stage__spray { animation-name: desk-rustle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+/* On the way back in they hold the pose they are in. Taken away there, each one snapped to its rest
+   on the frame the camera began to move. */
+.desk-stage[data-live]:not([data-idle]) > i b { animation-play-state: paused; }
 .desk-stage[data-still] .desk-stage__steam b { opacity: 0.45; }   /* a still wisp, so the mug is not left cold */
 @keyframes desk-steam {
   0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.45, 0.2); }
   14% { opacity: 0.9; }
   60% { opacity: 0.6; }
   100% { opacity: 0; transform: translate3d(var(--drift, 0px), -26px, 0) scale(1.2, 1.05); }
+}
+@keyframes desk-zzz {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.55); }
+  18% { opacity: 0.9; }
+  66% { opacity: 0.7; }
+  100% { opacity: 0; transform: translate3d(40px, -56px, 0) scale(1.4); }
 }
 @keyframes desk-breathe { 50% { transform: scale(1.02, 1.075); } }
 @keyframes desk-nod { 50% { transform: translateY(-2px) rotate(-0.8deg); } }
@@ -279,8 +311,11 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
   68% { transform: rotate(-4deg); }
   84% { transform: rotate(2deg); }
 }
-@keyframes desk-cloud { from { transform: translateX(-26px); } to { transform: translateX(34px); } }
-@keyframes desk-rustle { from { transform: rotate(-2.2deg) translate(-4px, 1px); } to { transform: rotate(2.4deg) translate(5px, -2px); } }
+/* Every loop begins and ends at the pose its piece is painted in, so starting one moves nothing. The
+   clouds and the leaves ran between two poses and were started part way through, each at a different
+   point, and jumped there on the frame the camera came to rest. */
+@keyframes desk-cloud { 0%, 100% { transform: translateX(0); } 28% { transform: translateX(34px); } 78% { transform: translateX(-26px); } }
+@keyframes desk-rustle { 0%, 100% { transform: rotate(0deg) translate(0, 0); } 25% { transform: rotate(2.4deg) translate(5px, -2px); } 75% { transform: rotate(-2.2deg) translate(-4px, 1px); } }
 
 /* ---- night, provisional. The day palette dimmed and the lamp lit, so the lamp has something to
    do while the painted night room waits for the day review. Replace, do not tune. ------------ */

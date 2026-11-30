@@ -506,7 +506,6 @@ function buildLamp() {
   plane("shade-in", rb * 2, rb * 2, facing.top(x - rb, y - 168, z - rb), "border-radius:50%", lid);
   cone(x, y - 168, z, { rt, rb, h, N: 30, hem: true, m: "pleat", over: "var(--ds-fold),", tone: (l) => rgb([252, 240, 214], 0.62 + 0.42 * l), attrs: lid });
   plane("shade-top", rt * 2, rt * 2, facing.top(x - rt, y - 168 - h, z - rt), "border-radius:50%", lid);
-  soft(5, "glow", 700, 700, facing.camera(x - 350, y - 570, z + 4), "", { "data-lit": "" });
 }
 
 // The chair, modelled from the reference's silhouette: a tall rounded back and a deep seat, both
@@ -577,9 +576,22 @@ function buildDog() {
   child(head, "dog-skull", "");
 }
 
+// ---- night -----------------------------------------------------------------------------------
+// Night is the day room under a light map: one large soft plane, drawn last in the back layer, that
+// multiplies what lies under it. It is dusk blue where nothing is lit and near white where the lamp
+// shines, so every surface keeps its day paint and no plane carries a filter. Whatever gives off
+// light is drawn after the map, so the map cannot dim it. A piece marked data-night is clear by
+// day and a piece marked data-day is clear by night; the script writes both (see shade, below).
+// The chair is not under the map, because it is drawn over the page: it carries its own night colours.
+const NIGHT = { "data-night": "" };
+function buildNight() {
+  soft(8, "night", RIGHT - LEFT + 3200, FLOOR - CEIL + 2400, facing.front(LEFT - 1600, CEIL - 800, -300), "", NIGHT);
+  soft(5, "glow", 700, 700, facing.camera(-85 - 350, DESK.top - 570, -296), "", NIGHT);      // the lamp's own light, round its shade
+}
+
 function buildScene(config) {
   planes = []; prefix = ""; marks = {};
-  buildRoom(config); buildShelf(config); buildDog(); buildDesk(); buildDeskTop();
+  buildRoom(config); buildShelf(config); buildDog(); buildDesk(); buildDeskTop(); buildNight();
   const back = planes;
   planes = [];
   buildChair();
@@ -649,6 +661,29 @@ export async function prepare(root, media, entry, _requested, onDispose) {
 
   let busy = false;
   const listeners = new AbortController();
+
+  // ---- day and night ---------------------------------------------------------------------------
+  // The room follows the scheme the page is really in: the explicit attribute where there is one,
+  // the system's setting where there is not. dusk.v is how far into night it is, 0 by day and 1 at
+  // night, and shade writes it: the night pieces' opacity, the day pieces' the other way, and one
+  // attribute on the stage that every night rule in the stylesheet is keyed to.
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const dark = () => { const set = html.getAttribute("data-color-scheme"); return set ? set === "dark" : system.matches; };
+  const nightOnly = scene.filter((n) => n.hasAttribute("data-night")), dayOnly = scene.filter((n) => n.hasAttribute("data-day"));
+  const dusk = { v: -1 };
+  function shade(v) {
+    if (v === dusk.v) return;
+    dusk.v = v;
+    for (const n of nightOnly) { n.style.opacity = v; n.toggleAttribute("data-on", v > 0); }
+    for (const n of dayOnly) n.style.opacity = 1 - v;
+    root.toggleAttribute("data-night", v >= 0.5);
+    html.toggleAttribute("data-desk-stage-night", v >= 0.5);
+  }
+  const turn = () => shade(dark() ? 1 : 0);
+  turn();
+  const watching = new MutationObserver(turn);
+  watching.observe(html, { attributes: true, attributeFilter: ["data-color-scheme"] });
+  system.addEventListener("change", turn, { signal: listeners.signal });
 
   // The room keeps the reference's proportions and is cropped from its centre. It is scaled to the
   // viewport's height, so a wider window sees more wall and never a stretched room. The monitor
@@ -850,10 +885,12 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     const y = page.scrollTop;
     cancelAnimationFrame(travel);
     listeners.abort();
+    watching.disconnect();
     for (const n of scene) n.remove();
     scene = art = null;
     for (const prop of ["transform", "width", "height"]) page.style.removeProperty(prop);
-    for (const attr of ["data-snap", "data-warm", "data-still", "data-idle", "data-live"]) root.removeAttribute(attr);
+    for (const attr of ["data-snap", "data-warm", "data-still", "data-idle", "data-live", "data-night"]) root.removeAttribute(attr);
+    html.removeAttribute("data-desk-stage-night");
     for (const name of VARS) root.style.removeProperty(name);
     setView(VIEW.flat);
     html.removeAttribute("data-desk-stage-lock");
@@ -868,9 +905,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   function flipLamp() {
     const t = window.grain && window.grain.theme;
     if (t && t.toggleScheme) { t.toggleScheme(); return; }
-    const dark = html.getAttribute("data-color-scheme") === "dark" ||
-      (!html.hasAttribute("data-color-scheme") && matchMedia("(prefers-color-scheme: dark)").matches);
-    html.setAttribute("data-color-scheme", dark ? "light" : "dark");
+    html.setAttribute("data-color-scheme", dark() ? "light" : "dark");
   }
 
   // ---- the camera at rest: it leans toward the pointer and drifts slowly on its own -------------

@@ -243,7 +243,7 @@ test("the room's small motions begin from rest, and nothing jumps where a move b
   expect(scene).toMatch(/root\.setAttribute\("data-idle", ""\);\s*root\.setAttribute\("data-live", ""\);/);
   expect(css).toMatch(/\.desk-stage\[data-live\]:not\(\[data-idle\]\) > i b \{ animation-play-state: paused; \}/);
   expect(css).not.toMatch(/\[data-view="out"\]\[data-idle\]:not\(\[data-still\]\)/);
-  expect(scene).toMatch(/"data-idle", "data-live"\]/);
+  expect(scene).toMatch(/"data-idle", "data-live", "data-night"\]/);
   // the camera: the drift and the lean are let in from the resting pose, counted from the end of the move
   expect(scene).toMatch(/look\.t0 = performance\.now\(\);[^\n]*\n\s*root\.setAttribute\("data-idle", ""\)/);
   expect(scene).toMatch(/gain = g \* g \* \(3 - 2 \* g\)/);
@@ -313,7 +313,7 @@ test("the room keeps its 160 ms behind the page before the camera moves", () => 
 test("the dachshund is one card in the back layer, and it moves only while the room is at rest", () => {
   // built in the back layer after the room and before the desk: the floor is under it, and the
   // desk's right end, which stands nearer the camera, is drawn over it
-  expect(scene).toMatch(/buildRoom\(config\); buildShelf\(config\); buildDog\(\); buildDesk\(\); buildDeskTop\(\);\s*const back = planes;/);
+  expect(scene).toMatch(/buildRoom\(config\); buildShelf\(config\); buildDog\(\); buildDesk\(\); buildDeskTop\(\); buildNight\(\);\s*const back = planes;/);
   // one soft shadow and one card; the bed, the dog's parts and the rim are children of the card
   const build = scene.slice(scene.indexOf("function buildDog()"), scene.indexOf("function buildScene("));
   expect(build.match(/\b(?:plane|soft)\(/g)).toHaveLength(2);

@@ -293,7 +293,7 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 
 /* ---- the lamp: the one control in the scene --------------------------------------------- */
 .desk-stage > i[data-part="lamp"] { pointer-events: auto; cursor: pointer; }
-[data-m="glow"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(255 214 150 / 0.75), transparent); opacity: 0; transition: opacity 0.7s; }
+[data-m="glow"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(255 214 150 / 0.75), transparent); opacity: 0; }   /* a night piece: the script writes its opacity */
 
 /* ---- life, only at rest: steam, a sleeping cat, leaves outside ------------------------- */
 .desk-stage[data-live]:not([data-still]) .desk-stage__steam b { animation: desk-steam 4.5s linear infinite; }
@@ -360,12 +360,13 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
   80% { transform: rotate(4deg); }
 }
 
-/* ---- night, provisional. The day palette dimmed and the lamp lit, so the lamp has something to
-   do while the painted night room waits for the day review. Replace, do not tune. ------------ */
-:root[data-color-scheme="dark"][data-desk-stage-lock], :root[data-color-scheme="dark"][data-desk-stage-lock] body { background: #4b4252 !important; }
-:root[data-color-scheme="dark"] .desk-stage > i:not([data-lit]) { filter: brightness(0.44) saturate(0.8) hue-rotate(-12deg); }
-:root[data-color-scheme="dark"] .desk-stage > i[data-m="view"] { filter: brightness(0.16) saturate(0.7) hue-rotate(40deg); }
-:root[data-color-scheme="dark"] .desk-stage > i[data-m="glow"] { opacity: 1; }
+/* ---- night -------------------------------------------------------------------------------
+   The script marks the stage with data-night and every night rule is keyed to that mark. The light
+   map multiplies the day room under it; it blends only while it shows, so the day room pays nothing
+   for it. No plane carries a filter. */
+html[data-desk-stage-lock][data-desk-stage-night], html[data-desk-stage-lock][data-desk-stage-night] body { background: #4b4660 !important; }
+[data-m="night"] { opacity: 0; background: #6c68a4; }
+[data-m="night"][data-on] { mix-blend-mode: multiply; }
 
 html:not([data-desk-stage-support="on"]) [data-desk-stage-toggle] { display: none; }
 @media (prefers-reduced-motion: reduce) {

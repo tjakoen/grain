@@ -309,6 +309,7 @@ function lights() {
 
 // a piece only night shows, and a piece only day shows (see the night section, below)
 const NIGHT = { "data-night": "" }, DAY = { "data-day": "" };
+let catAt = "";                                     // where the cat's card stands, for its eyes at night
 
 // ---- the room ------------------------------------------------------------------------------
 const WIN = { x0: -215, x1: 455, y0: -660, y1: 124, deep: 34 };
@@ -446,12 +447,10 @@ function buildShelf(config) {
   plane("oak-v", side, h, facing.front(x + w - side, top, z), "", { "data-ink": "soft" });
   plane("plant", 313, 753, facing.front(x - 177, top - 164, z + 1.5));
   // the cat, asleep on the shelf: the body breathes, the tail swings off the edge and z's float up from it
-  const cat = plane("", 280, 190, facing.front(x + 60, top - 146, z - 80), "", { "data-part": "cat" });
+  const cat = plane("", 280, 190, (catAt = facing.front(x + 60, top - 146, z - 80)), "", { "data-part": "cat" });
   child(cat, "cat-tail", "");
   child(cat, "cat-body", "");
-  const face = child(cat, "cat-head", "");
-  // its eyes are parts of the head: shut by day, and at night open, with a lid that blinks over them
-  for (const m of ["cat-shut", "cat-eyes", "cat-lids"]) child(face, m, "");
+  child(child(cat, "cat-head", ""), "cat-shut", "");      // its shut eyes are a part of the head; the open ones are a night piece (buildNight)
   // it is asleep: three z's leave its head one after another, grow as they rise, and fade
   for (let i = 0; i < 3; i++) child(cat, "cat-z", `animation-delay:${(i * 1.5).toFixed(1)}s`).textContent = "z";
 }
@@ -608,8 +607,11 @@ function buildNight() {
   soft(8, "night", RIGHT - LEFT + 3200, FLOOR - CEIL + 2400, facing.front(LEFT - 1600, CEIL - 800, -300), "", NIGHT);
   plane("", 1400, 240, facing.front(-1836, -640, WALL + 2), `background-image:${lights()[1]}`, NIGHT);      // the string, lit
   soft(5, "glow", 700, 700, facing.camera(-85 - 350, DESK.top - 570, -296), "", NIGHT);
-  // The dog's z's are the one part of an animal that is not a child of its card: under the map they
-  // would be grey, and they are meant to be pale against the dark wall.
+  // Two parts of the animals are not children of their cards, because under the map they would be
+  // dim. The cat's open eyes glow: they stand exactly over its head, which does not nod at night,
+  // with a lid in the coat's night grey that blinks over them. The dog's z's are pale against the wall.
+  const eyes = plane("", 280, 190, catAt, "", NIGHT);
+  for (const m of ["cat-eyes", "cat-lids"]) child(eyes, m, "");
   const breath = plane("", 60, 60, `${facing.camera(DOG.x, FLOOR - DOG.h - 26, DOG.z + 2)} translateX(${-DOG.w / 2 + 96}px)`, "", NIGHT);
   for (let i = 0; i < 3; i++) child(breath, "dog-z", `animation-delay:${(i * 1.5).toFixed(1)}s`).textContent = "z";      // the lamp's own light, round its shade
 }

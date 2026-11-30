@@ -223,14 +223,14 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 /* ---- the cat, asleep ------------------------------------------------------------------- */
 
 [data-m="cat-body"], [data-m="cat-head"], [data-m="cat-tail"], [data-m="cat-shut"], [data-m="cat-eyes"], [data-m="cat-lids"] { inset: 0; background: 0 0 / 100% 100% no-repeat; }
-/* The eyes are parts of the head. By day they are shut. At night they are open and look at the
-   camera, painted brighter than they read because the light map lies over them, and a lid in the
-   coat's grey closes over them from above for a blink. The lid rests clear, so a still cat is awake. */
+/* By day the eyes are shut, a part of the head. At night they are open, look at the camera and
+   glow: they are children of a plane of their own, drawn after the light map so it cannot dim them,
+   each with a soft halo. A lid in the coat's night grey closes over them from above for a blink.
+   The lid rests clear, so a still cat is awake. */
 [data-m="cat-shut"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M55 116Q62 123 70 116M86 116Q93 123 101 116' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/></svg>"); }
-[data-m="cat-eyes"] { opacity: 0; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><ellipse cx='62.5' cy='115' rx='8.6' ry='8' fill='%23fff7a8' stroke='%232a2426' stroke-width='1.8'/><ellipse cx='62.5' cy='115.4' rx='4.4' ry='5.8' fill='%23151012'/><circle cx='60.8' cy='113' r='1.5' fill='%23fff'/><ellipse cx='93.5' cy='115' rx='8.6' ry='8' fill='%23fff7a8' stroke='%232a2426' stroke-width='1.8'/><ellipse cx='93.5' cy='115.4' rx='4.4' ry='5.8' fill='%23151012'/><circle cx='91.8' cy='113' r='1.5' fill='%23fff'/></svg>"); }
-[data-m="cat-lids"] { opacity: 0; transform-origin: 50% 56.3%; transform: scaleY(0); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><ellipse cx='62.5' cy='115' rx='9.7' ry='9.1' fill='%239c9896'/><path d='M55.0 120Q62.5 124.5 70.0 120' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/><ellipse cx='93.5' cy='115' rx='9.7' ry='9.1' fill='%239c9896'/><path d='M86.0 120Q93.5 124.5 101.0 120' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/></svg>"); }
+[data-m="cat-eyes"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><radialGradient id='h'><stop offset='.55' stop-color='%23fff27a' stop-opacity='.5'/><stop offset='1' stop-color='%23ffe45a' stop-opacity='0'/></radialGradient><circle cx='62.5' cy='115' r='13.5' fill='url(%23h)'/><ellipse cx='62.5' cy='115' rx='8.6' ry='8' fill='%23fff48a' stroke='%232a2426' stroke-width='1.6'/><ellipse cx='62.5' cy='115.4' rx='4.4' ry='5.8' fill='%23151012'/><circle cx='60.8' cy='113' r='1.5' fill='%23fff'/><circle cx='93.5' cy='115' r='13.5' fill='url(%23h)'/><ellipse cx='93.5' cy='115' rx='8.6' ry='8' fill='%23fff48a' stroke='%232a2426' stroke-width='1.6'/><ellipse cx='93.5' cy='115.4' rx='4.4' ry='5.8' fill='%23151012'/><circle cx='91.8' cy='113' r='1.5' fill='%23fff'/></svg>"); }
+[data-m="cat-lids"] { transform-origin: 50% 53.2%; transform: scaleY(0); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><ellipse cx='62.5' cy='115' rx='14.5' ry='14' fill='%2358547e'/><path d='M55.0 120Q62.5 124.5 70.0 120' fill='none' stroke='%231f1b30' stroke-opacity='.85' stroke-width='2' stroke-linecap='round'/><ellipse cx='93.5' cy='115' rx='14.5' ry='14' fill='%2358547e'/><path d='M86.0 120Q93.5 124.5 101.0 120' fill='none' stroke='%231f1b30' stroke-opacity='.85' stroke-width='2' stroke-linecap='round'/></svg>"); }
 .desk-stage[data-night] [data-m="cat-shut"] { opacity: 0; }
-.desk-stage[data-night] [data-m="cat-eyes"], .desk-stage[data-night] [data-m="cat-lids"] { opacity: 1; }
 .desk-stage[data-night] [data-m="cat-z"] { visibility: hidden; }
 /* the z's of its sleep: clear until the room is at rest, so they begin from nothing */
 [data-m="cat-z"] { left: 100px; top: 40px; width: 26px; height: 26px; opacity: 0; transform-origin: 50% 100%; font: italic 700 22px/26px var(--font-smooth); text-align: center; color: rgb(86 66 52 / 0.85); }
@@ -411,7 +411,6 @@ html[data-desk-stage-lock][data-desk-stage-night], html[data-desk-stage-lock][da
     radial-gradient(ellipse 12% 15% at 50.1% 52.4%, rgb(255 206 150 / 0.42), transparent),
     radial-gradient(ellipse 11.5% 4.2% at 35.6% 39.4%, rgb(255 204 150 / 0.4), transparent),
     radial-gradient(ellipse 3.4% 7% at 27% 42%, rgb(255 210 160 / 0.44), transparent),
-    radial-gradient(ellipse 1.9% 2.2% at 27.7% 45.4%, rgb(255 232 196 / 0.26), transparent),
     radial-gradient(ellipse 6.4% 7.4% at 40.1% 48.6%, rgb(206 214 255 / 0.3), transparent),
     radial-gradient(ellipse 5.2% 9% at 52.4% 44.4%, rgb(214 218 252 / 0.32), transparent),
     radial-gradient(ellipse 6.5% 5% at 53% 58.5%, rgb(190 200 248 / 0.2), transparent),

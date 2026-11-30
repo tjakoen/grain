@@ -352,9 +352,9 @@ test("night is the day room under one light map, and no plane carries a filter",
   expect(css.match(/mix-blend-mode/g)).toHaveLength(1);
   expect(scene).toMatch(/buildDeskTop\(\); buildNight\(\);\s*const back = planes;/);
   const night = scene.slice(scene.indexOf("function buildNight()"), scene.indexOf("function buildScene("));
-  const order = ['soft(8, "night"', "lights()[1]", 'soft(5, "glow"', '"dog-z"'].map((piece) => night.indexOf(piece));
+  const order = ['soft(8, "night"', "lights()[1]", 'soft(5, "glow"', '"cat-eyes"', '"dog-z"'].map((piece) => night.indexOf(piece));
   expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]))).toBe(true);
-  expect(night.match(/\b(?:plane|soft)\(/g)).toHaveLength(4);
+  expect(night.match(/\b(?:plane|soft)\(/g)).toHaveLength(5);
   // the pieces only one scheme shows are written by the script, with no transition of their own
   expect(css).not.toMatch(/transition:\s*opacity/);
   expect(scene).toMatch(/for \(const n of nightOnly\) \{ n\.style\.opacity = v; n\.toggleAttribute\("data-on", v > 0\); \}/);
@@ -371,9 +371,10 @@ test("the lamp turns the room in a crossfade the camera loop writes, and in one 
 });
 
 test("at night the cat is awake and blinks, and the dog sleeps under pale z's", () => {
-  // the cat's eyes are parts of its head, and the lid rests clear, so a still cat is awake
-  expect(scene).toMatch(/for \(const m of \["cat-shut", "cat-eyes", "cat-lids"\]\) child\(face, m, ""\);/);
-  expect(css).toMatch(/\[data-m="cat-lids"\] \{ opacity: 0; transform-origin: [^;]+; transform: scaleY\(0\);/);
+  // the cat's open eyes glow on a plane of their own after the map, exactly over its head, and the
+  // lid rests clear, so a still cat is awake
+  expect(scene).toMatch(/const eyes = plane\("", 280, 190, catAt, "", NIGHT\);\s*for \(const m of \["cat-eyes", "cat-lids"\]\) child\(eyes, m, ""\);/);
+  expect(css).toMatch(/\[data-m="cat-lids"\] \{ transform-origin: [^;]+; transform: scaleY\(0\);/);
   expect(css).toMatch(/\.desk-stage\[data-night\] \[data-m="cat-z"\] \{ visibility: hidden; \}/);
   expect(css).toMatch(/@keyframes desk-blink \{ 0%,[^{]*100% \{ transform: scaleY\(0\); \}/);
   // each night loop runs only at rest, at night, and stops with the watchdog

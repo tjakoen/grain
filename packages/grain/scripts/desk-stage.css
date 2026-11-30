@@ -144,6 +144,15 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
     radial-gradient(ellipse 40% 10% at 20% 86%, rgb(170 190 140 / 0.8), transparent 80%),
     linear-gradient(180deg, #a9cfee, #cfe6f4 55%, #e3ecd2 82%, #bccf9f);
 }
+/* the night sky: painted lighter than it reads, because the light map lies over it */
+[data-m="view-night"] {
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 70% 16% at 50% 92%, rgb(22 34 56), transparent 80%),
+    radial-gradient(ellipse 44% 11% at 20% 88%, rgb(26 40 62 / 0.9), transparent 80%),
+    linear-gradient(180deg, #24355f, #2f4674 40%, #54709f 74%, #7c9cbd 88%, #2a3c56);
+}
+[data-m="view-dusk"] { opacity: 0; background: rgb(10 18 46 / 0.4); }
 [data-m="cloud"] {
   background:
     radial-gradient(ellipse 30% 46% at 30% 58%, rgb(255 255 255 / 0.95), transparent 100%),
@@ -213,12 +222,21 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 
 /* ---- the cat, asleep ------------------------------------------------------------------- */
 
-[data-m="cat-body"], [data-m="cat-head"], [data-m="cat-tail"] { inset: 0; background: 0 0 / 100% 100% no-repeat; }
+[data-m="cat-body"], [data-m="cat-head"], [data-m="cat-tail"], [data-m="cat-shut"], [data-m="cat-eyes"], [data-m="cat-lids"] { inset: 0; background: 0 0 / 100% 100% no-repeat; }
+/* The eyes are parts of the head. By day they are shut. At night they are open and look at the
+   camera, painted brighter than they read because the light map lies over them, and a lid in the
+   coat's grey closes over them from above for a blink. The lid rests clear, so a still cat is awake. */
+[data-m="cat-shut"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M55 116Q62 123 70 116M86 116Q93 123 101 116' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/></svg>"); }
+[data-m="cat-eyes"] { opacity: 0; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><ellipse cx='62.5' cy='115' rx='8.6' ry='8' fill='%23fff7a8' stroke='%232a2426' stroke-width='1.8'/><ellipse cx='62.5' cy='115.4' rx='4.4' ry='5.8' fill='%23151012'/><circle cx='60.8' cy='113' r='1.5' fill='%23fff'/><ellipse cx='93.5' cy='115' rx='8.6' ry='8' fill='%23fff7a8' stroke='%232a2426' stroke-width='1.8'/><ellipse cx='93.5' cy='115.4' rx='4.4' ry='5.8' fill='%23151012'/><circle cx='91.8' cy='113' r='1.5' fill='%23fff'/></svg>"); }
+[data-m="cat-lids"] { opacity: 0; transform-origin: 50% 56.3%; transform: scaleY(0); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><ellipse cx='62.5' cy='115' rx='9.7' ry='9.1' fill='%239c9896'/><path d='M55.0 120Q62.5 124.5 70.0 120' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/><ellipse cx='93.5' cy='115' rx='9.7' ry='9.1' fill='%239c9896'/><path d='M86.0 120Q93.5 124.5 101.0 120' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/></svg>"); }
+.desk-stage[data-night] [data-m="cat-shut"] { opacity: 0; }
+.desk-stage[data-night] [data-m="cat-eyes"], .desk-stage[data-night] [data-m="cat-lids"] { opacity: 1; }
+.desk-stage[data-night] [data-m="cat-z"] { visibility: hidden; }
 /* the z's of its sleep: clear until the room is at rest, so they begin from nothing */
 [data-m="cat-z"] { left: 100px; top: 40px; width: 26px; height: 26px; opacity: 0; transform-origin: 50% 100%; font: italic 700 22px/26px var(--font-smooth); text-align: center; color: rgb(86 66 52 / 0.85); }
 .desk-stage[data-still] [data-m="cat-z"]:last-child { opacity: 0.55; transform: translate3d(12px, -18px, 0); }   /* one still z, so a still cat is still asleep */
 [data-m="cat-body"] { transform-origin: 50% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M44 146C28 100 64 54 134 50C206 46 246 86 240 146Z' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><path d='M158 60C204 64 228 98 228 138' fill='none' stroke='%23bab6b3' stroke-opacity='.5' stroke-width='5' stroke-linecap='round'/><path d='M122 144C132 114 156 104 184 110' fill='none' stroke='%23544c4c' stroke-opacity='.35' stroke-width='2' stroke-linecap='round'/></svg>"); }
-[data-m="cat-head"] { transform-origin: 28% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M34 98L40 66L62 84Z M102 84L116 62L122 96Z' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><ellipse cx='78' cy='114' rx='48' ry='32' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2'/><path d='M55 116Q62 123 70 116M86 116Q93 123 101 116' fill='none' stroke='%233a3334' stroke-opacity='.8' stroke-width='2' stroke-linecap='round'/><path d='M75 127L78 130L81 127' fill='none' stroke='%233a3334' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round'/><path d='M44 124L18 120M44 130L20 136M112 124L136 119M112 130L134 136' stroke='%23f3eee8' stroke-opacity='.75' stroke-width='1.1' stroke-linecap='round'/></svg>"); }
+[data-m="cat-head"] { transform-origin: 28% 77%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M34 98L40 66L62 84Z M102 84L116 62L122 96Z' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2' stroke-linejoin='round'/><ellipse cx='78' cy='114' rx='48' ry='32' fill='%239c9896' stroke='%23544c4c' stroke-opacity='.75' stroke-width='2.2'/><path d='M75 127L78 130L81 127' fill='none' stroke='%233a3334' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round'/><path d='M44 124L18 120M44 130L20 136M112 124L136 119M112 130L134 136' stroke='%23f3eee8' stroke-opacity='.75' stroke-width='1.1' stroke-linecap='round'/></svg>"); }
 [data-m="cat-tail"] { transform-origin: 82% 68%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 190'><path d='M228 130C262 124 276 150 262 170C256 180 246 182 240 176' fill='none' stroke='%23544c4c' stroke-opacity='.75' stroke-width='17' stroke-linecap='round'/><path d='M228 130C262 124 276 150 262 170C256 180 246 182 240 176' fill='none' stroke='%239c9896' stroke-width='13' stroke-linecap='round'/></svg>"); }
 
 /* ---- the dachshund, in its bed ----------------------------------------------------------- */
@@ -237,6 +255,16 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 [data-m="dog-jaw"] { transform-origin: 30.9% 56.5%; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 230'><path d='M142 123L86 143C78 146 78 154 86 155C108 156 132 152 150 138Z' fill='%232b2728' stroke='%230f0c0d' stroke-opacity='.8' stroke-width='2.2' stroke-linejoin='round'/><path d='M92 150C108 151 124 148 138 142' fill='none' stroke='%236a6466' stroke-opacity='.35' stroke-width='2' stroke-linecap='round'/></svg>"); }
 [data-m="dog-bone"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 230'><path d='M76 181L109 135' fill='none' stroke='%237a5a16' stroke-opacity='.85' stroke-width='14.5' stroke-linecap='round'/><circle cx='67' cy='178' r='8.5' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><circle cx='77' cy='189' r='8.5' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><circle cx='105' cy='128' r='8.5' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><circle cx='116' cy='136' r='8.5' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><path d='M76 181L109 135' fill='none' stroke='%23edc64f' stroke-width='10.5' stroke-linecap='round'/><path d='M76 174L100 141' fill='none' stroke='%23fbe9a6' stroke-opacity='.7' stroke-width='2.5' stroke-linecap='round'/></svg>"); }
 [data-m="dog-skull"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 230'><path d='M190 100C192 66 164 52 138 56C122 58 110 68 102 80L66 104C54 110 54 122 64 126C82 132 100 126 122 128C166 136 188 126 190 100Z' fill='%232b2728' stroke='%230f0c0d' stroke-opacity='.8' stroke-width='2.2' stroke-linejoin='round'/><path d='M72 106L104 86' fill='none' stroke='%236a6466' stroke-opacity='.4' stroke-width='3.5' stroke-linecap='round'/><ellipse cx='62' cy='114' rx='8' ry='7' fill='%230b0909'/><path d='M59 110Q63 107 66 110' fill='none' stroke='%239a9396' stroke-opacity='.75' stroke-width='1.5' stroke-linecap='round'/><circle cx='124' cy='89' r='5.2' fill='%23120d0e' stroke='%239a9396' stroke-opacity='.8' stroke-width='1.3'/><circle cx='122.4' cy='87.4' r='1.7' fill='%23fff'/><path d='M113 79Q124 72 134 79' fill='none' stroke='%236a6466' stroke-opacity='.7' stroke-width='2' stroke-linecap='round'/><path d='M160 62C186 60 201 88 197 124C195 144 177 150 167 136C159 124 163 92 150 72Z' fill='%233a3536' stroke='%230f0c0d' stroke-opacity='.8' stroke-width='2.2' stroke-linejoin='round'/><path d='M176 76C188 92 190 112 186 130' fill='none' stroke='%236a6466' stroke-opacity='.4' stroke-width='2.5' stroke-linecap='round'/></svg>"); }
+/* At night the dog is asleep: the head lowered onto its paws with the mouth shut and the eye closed,
+   the bone set down before the bed, and its z's rising on a plane of their own after the light map. */
+[data-m="dog-bone-down"] { inset: 0; opacity: 0; background: 0 0 / 100% 100% no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 230'><path d='M22 220L64 224' fill='none' stroke='%237a5a16' stroke-opacity='.85' stroke-width='13.5' stroke-linecap='round'/><circle cx='15' cy='214' r='7.6' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><circle cx='14' cy='225' r='7.6' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><circle cx='71' cy='218' r='7.6' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><circle cx='70' cy='229' r='7.6' fill='%23edc64f' stroke='%237a5a16' stroke-opacity='.85' stroke-width='2'/><path d='M22 220L64 224' fill='none' stroke='%23edc64f' stroke-width='9.5' stroke-linecap='round'/><path d='M26 217.6L58 220.6' fill='none' stroke='%23fbe9a6' stroke-opacity='.7' stroke-width='2.3' stroke-linecap='round'/></svg>"); }
+.desk-stage[data-night] [data-m="dog-bone-down"] { opacity: 1; }
+.desk-stage[data-night] [data-m="dog-bone"] { opacity: 0; }
+.desk-stage[data-night] [data-m="dog-head"] { background-image: none; transform: rotate(-6deg); }
+.desk-stage[data-night] [data-m="dog-jaw"] { transform: rotate(14deg); }
+.desk-stage[data-night] [data-m="dog-skull"] { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 460 230'><path d='M190 100C192 66 164 52 138 56C122 58 110 68 102 80L66 104C54 110 54 122 64 126C82 132 100 126 122 128C166 136 188 126 190 100Z' fill='%232b2728' stroke='%230f0c0d' stroke-opacity='.8' stroke-width='2.2' stroke-linejoin='round'/><path d='M72 106L104 86' fill='none' stroke='%236a6466' stroke-opacity='.4' stroke-width='3.5' stroke-linecap='round'/><ellipse cx='62' cy='114' rx='8' ry='7' fill='%230b0909'/><path d='M59 110Q63 107 66 110' fill='none' stroke='%239a9396' stroke-opacity='.75' stroke-width='1.5' stroke-linecap='round'/><path d='M117.5 89Q124 94.5 130.5 89' fill='none' stroke='%239a9396' stroke-opacity='.9' stroke-width='1.8' stroke-linecap='round'/><path d='M113 79Q124 72 134 79' fill='none' stroke='%236a6466' stroke-opacity='.7' stroke-width='2' stroke-linecap='round'/><path d='M160 62C186 60 201 88 197 124C195 144 177 150 167 136C159 124 163 92 150 72Z' fill='%233a3536' stroke='%230f0c0d' stroke-opacity='.8' stroke-width='2.2' stroke-linejoin='round'/><path d='M176 76C188 92 190 112 186 130' fill='none' stroke='%236a6466' stroke-opacity='.4' stroke-width='2.5' stroke-linecap='round'/></svg>"); }
+[data-m="dog-z"] { left: 0; top: 30px; width: 26px; height: 26px; opacity: 0; transform-origin: 50% 100%; font: italic 700 22px/26px var(--font-smooth); text-align: center; color: rgb(247 243 255 / 0.96); }
+.desk-stage[data-still] [data-m="dog-z"]:last-child { opacity: 0.6; transform: translate3d(12px, -18px, 0); }   /* one still z, so a still dog is still asleep */
 
 /* ---- on the desk ------------------------------------------------------------------------- */
 [data-m="monitor"] { background-image: url("../assets/desk-stage/day/monitor.webp"); }
@@ -298,13 +326,17 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 /* ---- life, only at rest: steam, a sleeping cat, leaves outside ------------------------- */
 .desk-stage[data-live]:not([data-still]) .desk-stage__steam b { animation: desk-steam 4.5s linear infinite; }
 .desk-stage[data-live]:not([data-still]) [data-m="cat-body"] { animation: desk-breathe 3.8s ease-in-out infinite; }
-.desk-stage[data-live]:not([data-still]) [data-m="cat-head"] { animation: desk-nod 3.8s ease-in-out infinite; }
-.desk-stage[data-live]:not([data-still]) [data-m="cat-z"] { animation: desk-zzz 4.5s ease-out infinite; }
+.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="cat-head"] { animation: desk-nod 3.8s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="cat-z"] { animation: desk-zzz 4.5s ease-out infinite; }
 .desk-stage[data-live]:not([data-still]) [data-m="cat-tail"] { animation: desk-tail 5.2s ease-in-out infinite; }
-.desk-stage[data-live]:not([data-still]) [data-m="dog-body"] { animation: desk-breathe 3.1s ease-in-out infinite; }
-.desk-stage[data-live]:not([data-still]) [data-m="dog-head"] { animation: desk-gnaw 5.4s ease-in-out infinite; }
-.desk-stage[data-live]:not([data-still]) [data-m="dog-jaw"] { animation: desk-chew 5.4s ease-in-out infinite; }
-.desk-stage[data-live]:not([data-still]) [data-m="dog-tail"] { animation: desk-wag 4.3s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="dog-body"] { animation: desk-breathe 3.1s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="dog-head"] { animation: desk-gnaw 5.4s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="dog-jaw"] { animation: desk-chew 5.4s ease-in-out infinite; }
+.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="dog-tail"] { animation: desk-wag 4.3s ease-in-out infinite; }
+/* at night the cat is awake and blinks, and the dog sleeps: it breathes more slowly and its z's rise as the cat's do by day */
+.desk-stage[data-live][data-night]:not([data-still]) [data-m="cat-lids"] { animation: desk-blink 6.4s linear infinite; }
+.desk-stage[data-live][data-night]:not([data-still]) [data-m="dog-body"] { animation: desk-breathe 4.6s ease-in-out infinite; }
+.desk-stage[data-live][data-night]:not([data-still]) [data-m="dog-z"] { animation: desk-zzz 4.5s ease-out infinite; }
 .desk-stage[data-live]:not([data-still]) [data-m="cloud"] { animation-name: desk-cloud; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
 .desk-stage[data-live]:not([data-still]) .desk-stage__spray { animation-name: desk-rustle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
 /* On the way back in they hold the pose they are in. Taken away there, each one snapped to its rest
@@ -323,6 +355,8 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
   66% { opacity: 0.7; }
   100% { opacity: 0; transform: translate3d(40px, -56px, 0) scale(1.4); }
 }
+/* two blinks a loop; it begins and ends with the eyes open, which is the lid's resting pose */
+@keyframes desk-blink { 0%, 41%, 46%, 88%, 93%, 100% { transform: scaleY(0); } 43.5%, 90.5% { transform: scaleY(1); } }
 @keyframes desk-breathe { 50% { transform: scale(1.02, 1.075); } }
 @keyframes desk-nod { 50% { transform: translateY(-2px) rotate(-0.8deg); } }
 @keyframes desk-tail {
@@ -367,7 +401,8 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 html[data-desk-stage-lock][data-desk-stage-night], html[data-desk-stage-lock][data-desk-stage-night] body { background: #4b4660 !important; }
 /* The map, in percent of its own box. The lamp stands at 50% 51%, the string runs from 26% to 45%
    across at 39% down, the glass is at 40% 48% and the window at 52% 45%. Top to bottom: the lamp's
-   pool, its wider warmth, the string's band and its drop, the screen's cool glow, then the dusk,
+   pool, its wider warmth, the string's band and its drop, the screen's cool glow, the sky's light in the window and the
+   moonlight under its sill, then the dusk,
    deeper toward the ceiling and the left wall. */
 [data-m="night"] {
   opacity: 0;
@@ -375,13 +410,22 @@ html[data-desk-stage-lock][data-desk-stage-night], html[data-desk-stage-lock][da
     radial-gradient(ellipse 5.4% 7.6% at 50.1% 51.6%, rgb(255 244 222), rgb(255 226 178 / 0.72) 42%, transparent),
     radial-gradient(ellipse 12% 15% at 50.1% 52.4%, rgb(255 206 150 / 0.42), transparent),
     radial-gradient(ellipse 11.5% 4.2% at 35.6% 39.4%, rgb(255 204 150 / 0.4), transparent),
-    radial-gradient(ellipse 2% 4.4% at 26.4% 39.8%, rgb(255 204 150 / 0.34), transparent),
+    radial-gradient(ellipse 3.4% 7% at 27% 42%, rgb(255 210 160 / 0.44), transparent),
+    radial-gradient(ellipse 1.9% 2.2% at 27.7% 45.4%, rgb(255 232 196 / 0.5), transparent),
     radial-gradient(ellipse 6.4% 7.4% at 40.1% 48.6%, rgb(206 214 255 / 0.3), transparent),
+    radial-gradient(ellipse 5.2% 9% at 52.4% 44.4%, rgb(214 218 252 / 0.32), transparent),
+    radial-gradient(ellipse 6.5% 5% at 53% 58.5%, rgb(190 200 248 / 0.2), transparent),
     linear-gradient(180deg, rgb(58 54 104 / 0.42) 22%, transparent 50%),
     linear-gradient(90deg, rgb(58 54 104 / 0.34) 20%, transparent 33%),
     #6c68a4;
 }
 [data-m="night"][data-on] { mix-blend-mode: multiply; }
+/* The chair's own pieces are darkened by the script. Its two textured faces keep the fabric and
+   take a dusk wash from the planes that light them by day, and the casters take night colours. */
+.desk-stage[data-night] > [data-m="seat-light"] { background: radial-gradient(ellipse 78% 78% at 50% 50%, transparent 55%, rgb(20 18 44 / 0.3)), linear-gradient(rgb(50 46 92 / 0.66), rgb(50 46 92 / 0.66)); }
+.desk-stage[data-night] > [data-m="back-light"] { background: linear-gradient(200deg, transparent 40%, rgb(20 18 44 / 0.26)), linear-gradient(rgb(50 46 92 / 0.68), rgb(50 46 92 / 0.68)); }
+.desk-stage[data-night] > [data-m="caster"] { background: radial-gradient(circle at 42% 36%, #3a3550 0, #26223a 34%, #17142a 68%); box-shadow: inset 0 0 0 1.5px rgb(20 16 34); }
+.desk-stage[data-night] > [data-m="caster-hood"] { background: linear-gradient(180deg, #4d4870, #34304f); box-shadow: inset 0 0 0 1.5px rgb(36 30 52); }
 
 html:not([data-desk-stage-support="on"]) [data-desk-stage-toggle] { display: none; }
 @media (prefers-reduced-motion: reduce) {

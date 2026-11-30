@@ -287,7 +287,7 @@ test("the shelf's books read as books and every title is still the reading list'
 test("the sleeping cat breathes z's, which begin from nothing once the room is at rest", () => {
   expect(scene).toMatch(/child\(cat, "cat-z", `animation-delay:\$\{\(i \* 1\.5\)\.toFixed\(1\)\}s`\)\.textContent = "z"/);
   expect(css).toMatch(/\[data-m="cat-z"\] \{[^}]*opacity: 0;/);
-  expect(css).toMatch(/\.desk-stage\[data-live\]:not\(\[data-still\]\) \[data-m="cat-z"\] \{ animation: desk-zzz 4\.5s ease-out infinite; \}/);
+  expect(css).toMatch(/\.desk-stage\[data-live\]:not\(\[data-still\]\):not\(\[data-night\]\) \[data-m="cat-z"\] \{ animation: desk-zzz 4\.5s ease-out infinite; \}/);
   expect(css).toMatch(/@keyframes desk-zzz \{\s*0% \{ opacity: 0;/);
 });
 
@@ -321,12 +321,13 @@ test("the dachshund is one card in the back layer, and it moves only while the r
   expect(build).toMatch(/"data-part": "dog"/);
   // painted in this order: the body lies behind the rim, the paws and the head hang over it, and
   // the bone lies between the jaw and the skull, which is what puts it in the mouth
-  expect(build).toMatch(/\["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws"\]/);
+  expect(build).toMatch(/\["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws", "dog-bone-down"\]/);
   expect(build).toMatch(/const head = child\(dog, "dog-head", ""\);[\s\S]*child\(head, "dog-jaw", ""\);\s*child\(head, "dog-bone", ""\);[^\n]*\s*child\(head, "dog-skull", ""\);/);
   // every moving part runs only at rest and stops with the watchdog, as the cat's do
   for (const [part, frames] of [["dog-body", "desk-breathe"], ["dog-head", "desk-gnaw"], ["dog-jaw", "desk-chew"], ["dog-tail", "desk-wag"]]) {
-    expect(css).toContain(`.desk-stage[data-live]:not([data-still]) [data-m="${part}"] { animation: ${frames} `);
-    expect(css.match(new RegExp(`\\[data-m="${part}"\\][^{]*\\{[^}]*animation`, "g"))).toHaveLength(1);
+    expect(css).toContain(`.desk-stage[data-live]:not([data-still]):not([data-night]) [data-m="${part}"] { animation: ${frames} `);
+    // one rule by day; the body alone has a second, for its slower breath asleep at night
+    expect(css.match(new RegExp(`\\[data-m="${part}"\\][^{]*\\{[^}]*animation`, "g"))).toHaveLength(part === "dog-body" ? 2 : 1);
   }
   // each of the dog's own loops starts and ends on the drawn pose, so it never jumps coming round
   for (const frames of ["desk-chew", "desk-gnaw", "desk-wag"]) {
@@ -335,4 +336,51 @@ test("the dachshund is one card in the back layer, and it moves only while the r
   }
   // reduced motion stops every child of every plane, the jaw inside the head included
   expect(css).toMatch(/\.desk-stage > i b \{ animation: none !important; \}/);
+});
+
+test("night is the day room under one light map, and no plane carries a filter", () => {
+  // the provisional block dimmed every plane with a filter and only answered an explicit attribute
+  expect(css).not.toMatch(/provisional/);
+  expect(css).not.toMatch(/[;{]\s*filter\s*:/);
+  expect(css).not.toMatch(/:root\[data-color-scheme/);
+  // every night rule is keyed to the mark the script puts on the stage, or to the document's backdrop
+  for (const line of css.split("\n").filter((l) => /^[^/*\s][^{]*\[data-night\]/.test(l))) expect(line).toMatch(/^\.desk-stage\[data-(?:night|live)\]/);
+  expect(scene).toMatch(/const dark = \(\) => \{ const set = html\.getAttribute\("data-color-scheme"\); return set \? set === "dark" : system\.matches; \};/);
+  // the map blends only while it shows, is the first piece of the night section, and that section
+  // is the last of the back layer, so the map lies over everything the page does not cover
+  expect(css).toMatch(/\[data-m="night"\]\[data-on\] \{ mix-blend-mode: multiply; \}/);
+  expect(css.match(/mix-blend-mode/g)).toHaveLength(1);
+  expect(scene).toMatch(/buildDeskTop\(\); buildNight\(\);\s*const back = planes;/);
+  const night = scene.slice(scene.indexOf("function buildNight()"), scene.indexOf("function buildScene("));
+  const order = ['soft(8, "night"', "lights()[1]", 'soft(5, "glow"', '"dog-z"'].map((piece) => night.indexOf(piece));
+  expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]))).toBe(true);
+  expect(night.match(/\b(?:plane|soft)\(/g)).toHaveLength(4);
+  // the pieces only one scheme shows are written by the script, with no transition of their own
+  expect(css).not.toMatch(/transition:\s*opacity/);
+  expect(scene).toMatch(/for \(const n of nightOnly\) \{ n\.style\.opacity = v; n\.toggleAttribute\("data-on", v > 0\); \}/);
+  expect(scene).toMatch(/for \(const n of dayOnly\) n\.style\.opacity = 1 - v;/);
+});
+
+test("the lamp turns the room in a crossfade the camera loop writes, and in one step anywhere else", () => {
+  expect(scene).toMatch(/if \(view\(\) !== VIEW\.out \|\| busy \|\| cam\.u < 1 \|\| reduced\(\)\) shade\(dusk\.to\);/);
+  expect(scene).toMatch(/if \(dusk\.v !== dusk\.to\) \{ const k = Math\.min\(1, \(now - dusk\.t0\) \/ TURN\);/);
+  // the chair is darkened by the script in a few steps, because the map cannot lie over the page
+  expect(scene).toMatch(/const step = Math\.round\(v \* STEPS\) \/ STEPS;/);
+  expect(scene).toMatch(/watching\.observe\(html, \{ attributes: true, attributeFilter: \["data-color-scheme"\] \}\);/);
+  expect(scene).toMatch(/watching\.disconnect\(\);/);
+});
+
+test("at night the cat is awake and blinks, and the dog sleeps under pale z's", () => {
+  // the cat's eyes are parts of its head, and the lid rests clear, so a still cat is awake
+  expect(scene).toMatch(/for \(const m of \["cat-shut", "cat-eyes", "cat-lids"\]\) child\(face, m, ""\);/);
+  expect(css).toMatch(/\[data-m="cat-lids"\] \{ opacity: 0; transform-origin: [^;]+; transform: scaleY\(0\);/);
+  expect(css).toMatch(/\.desk-stage\[data-night\] \[data-m="cat-z"\] \{ visibility: hidden; \}/);
+  expect(css).toMatch(/@keyframes desk-blink \{ 0%,[^{]*100% \{ transform: scaleY\(0\); \}/);
+  // each night loop runs only at rest, at night, and stops with the watchdog
+  for (const [part, frames] of [["cat-lids", "desk-blink"], ["dog-body", "desk-breathe"], ["dog-z", "desk-zzz"]]) expect(css).toContain(`.desk-stage[data-live][data-night]:not([data-still]) [data-m="${part}"] { animation: ${frames} `);
+  // the dog's z's are children of a plane of their own, drawn after the map, and clear until they run
+  expect(scene).toMatch(/child\(breath, "dog-z", `animation-delay:/);
+  expect(css).toMatch(/\[data-m="dog-z"\] \{[^}]*opacity: 0;/);
+  expect(css).toMatch(/\.desk-stage\[data-still\] \[data-m="dog-z"\]:last-child \{ opacity: 0\.6;/);
+  expect(css).toMatch(/\.desk-stage\[data-night\] \[data-m="dog-bone"\] \{ opacity: 0; \}/);
 });

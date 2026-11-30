@@ -279,6 +279,16 @@ function foliage(seed, w, h, count) {
 // the tree outside: a trunk at the right of the view and limbs reaching across it
 const TREE = svg(1700, 1500, `<filter id='b'><feGaussianBlur stdDeviation='1.6'/></filter><g filter='url(#b)' fill='none' stroke='#6b5341' stroke-linecap='round'><path d='M1300 1500C1280 1150 1250 930 1190 650' stroke-width='56'/><path d='M1248 960C1120 880 980 800 850 730' stroke-width='26'/><path d='M1210 770C1110 640 1000 520 890 440' stroke-width='22'/><path d='M1190 650C1230 520 1290 400 1330 290' stroke-width='24'/><path d='M1226 850C1330 760 1420 690 1510 620' stroke-width='20'/><path d='M1000 815C930 720 800 640 700 580' stroke-width='14'/><path d='M1270 470C1340 440 1400 440 1450 450' stroke-width='12'/></g>`);
 const SPRAYS = [[850, 700], [900, 430], [1330, 290], [1510, 600], [1080, 560], [1190, 850], [700, 560], [1420, 440], [1010, 320], [1250, 620]];
+// the night sky's stars: a seeded scatter, thinner toward the horizon, a few of them larger
+function stars() {
+  const r = seeded(411);
+  let dots = "";
+  for (let i = 0; i < 190; i++) {
+    const x = r() * 1700, y = r() * r() * 1150, big = r() > 0.82;
+    dots += `<circle cx='${x.toFixed(0)}' cy='${y.toFixed(0)}' r='${(big ? 6.5 + r() * 3 : 3.2 + r() * 2.4).toFixed(1)}' fill='#fff' fill-opacity='${(big ? 1 : 0.5 + r() * 0.45).toFixed(2)}'/>`;
+  }
+  return svg(1700, 1500, dots);
+}
 // the string of lights along the wall, unlit by day: a wire in four swags and a bulb every hand's width
 function lights() {
   const pegs = [[6, 150], [10, 34], [330, 16], [720, 6], [1080, 24], [1394, 10]];
@@ -309,9 +319,11 @@ function buildRoom(config) {
   // it slides across the panes as the camera turns.
   const vx = WIN.x0 - 420, vy = WIN.y0 - 330, vz = WALL - 760;
   soft(3, "view", 1700, 1500, facing.front(vx, vy, vz));
+  // the same view at night, over the day one and behind the tree: a deep sky, and the stars as one child
+  child(soft(3, "view-night", 1700, 1500, facing.front(vx, vy, vz), "", NIGHT), "", `inset:0;background:${stars()} 0 0/100% 100%`);
   // clouds, far off and slow
   [[420, 300, 520, 180, 80], [860, 210, 600, 200, 110], [640, 600, 460, 150, 95]].forEach(([cx, cy, w, h, secs], i) => {
-    child(soft(3, "", w, h, facing.front(vx + cx, vy + cy, vz)), "cloud", `inset:0;animation-duration:${secs * 2}s`);
+    child(soft(3, "", w, h, facing.front(vx + cx, vy + cy, vz), "", DAY), "cloud", `inset:0;animation-duration:${secs * 2}s`);
   });
   soft(2, "", 1700, 1500, facing.front(vx, vy, vz), `background-image:${TREE}`);
   // every spray of leaves is a plane of its own with one moving layer inside it, so it rustles apart from the rest
@@ -319,6 +331,7 @@ function buildRoom(config) {
     const w = 430, h = 340, spray = plane("", w, h, facing.front(vx + cx - w / 2, vy + cy - h / 2, vz));
     child(spray, "", `inset:0;background:${foliage(21 + i, w, h, 150)} 0 0/100% 100%;animation-duration:${(4.2 + (i % 4) * 0.9) * 2}s;animation-delay:${(i * 0.37).toFixed(2)}s`, { class: "desk-stage__spray" });
   });
+  soft(6, "view-dusk", 1700, 1500, facing.front(vx, vy, vz + 2), "", NIGHT);      // night over the tree, so it stands as a dark shape against the sky
   // The walls and the floor are soft surfaces, so they are painted small and scaled up. At full
   // size these four planes alone outran the browser's layer memory, and it kept throwing their
   // tiles away and repainting them mid-drag: that was the flashing. What lies on them (the rug,
@@ -436,7 +449,9 @@ function buildShelf(config) {
   const cat = plane("", 280, 190, facing.front(x + 60, top - 146, z - 80), "", { "data-part": "cat" });
   child(cat, "cat-tail", "");
   child(cat, "cat-body", "");
-  child(cat, "cat-head", "");
+  const face = child(cat, "cat-head", "");
+  // its eyes are parts of the head: shut by day, and at night open, with a lid that blinks over them
+  for (const m of ["cat-shut", "cat-eyes", "cat-lids"]) child(face, m, "");
   // it is asleep: three z's leave its head one after another, grow as they rise, and fade
   for (let i = 0; i < 3; i++) child(cat, "cat-z", `animation-delay:${(i * 1.5).toFixed(1)}s`).textContent = "z";
 }
@@ -575,7 +590,7 @@ const DOG = { x: 235, z: -240, w: 400, h: 200 };
 function buildDog() {
   soft(4, "dog-shade", DOG.w + 70, 210, facing.top(DOG.x - DOG.w / 2 - 35, FLOOR, DOG.z - 130));
   const dog = plane("", DOG.w, DOG.h, `${facing.camera(DOG.x, FLOOR - DOG.h, DOG.z)} translateX(${-DOG.w / 2}px)`, "", { "data-part": "dog" });
-  for (const m of ["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws"]) child(dog, m, "");
+  for (const m of ["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws", "dog-bone-down"]) child(dog, m, "");      // the last is the bone at night, set down before the bed
   const head = child(dog, "dog-head", "");      // the head nods as one piece; the jaw works inside it
   child(head, "dog-jaw", "");
   child(head, "dog-bone", "");                  // across the open mouth: over the jaw, under the lip
@@ -592,7 +607,11 @@ function buildDog() {
 function buildNight() {
   soft(8, "night", RIGHT - LEFT + 3200, FLOOR - CEIL + 2400, facing.front(LEFT - 1600, CEIL - 800, -300), "", NIGHT);
   plane("", 1400, 240, facing.front(-1836, -640, WALL + 2), `background-image:${lights()[1]}`, NIGHT);      // the string, lit
-  soft(5, "glow", 700, 700, facing.camera(-85 - 350, DESK.top - 570, -296), "", NIGHT);      // the lamp's own light, round its shade
+  soft(5, "glow", 700, 700, facing.camera(-85 - 350, DESK.top - 570, -296), "", NIGHT);
+  // The dog's z's are the one part of an animal that is not a child of its card: under the map they
+  // would be grey, and they are meant to be pale against the dark wall.
+  const breath = plane("", 60, 60, `${facing.camera(DOG.x, FLOOR - DOG.h - 26, DOG.z + 2)} translateX(${-DOG.w / 2 + 96}px)`, "", NIGHT);
+  for (let i = 0; i < 3; i++) child(breath, "dog-z", `animation-delay:${(i * 1.5).toFixed(1)}s`).textContent = "z";      // the lamp's own light, round its shade
 }
 
 function buildScene(config) {
@@ -676,17 +695,31 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   const system = matchMedia("(prefers-color-scheme: dark)");
   const dark = () => { const set = html.getAttribute("data-color-scheme"); return set ? set === "dark" : system.matches; };
   const nightOnly = scene.filter((n) => n.hasAttribute("data-night")), dayOnly = scene.filter((n) => n.hasAttribute("data-day"));
-  const dusk = { v: -1 };
+  // The chair stands over the page, where the map cannot reach it, so its colours are darkened
+  // here: every colour the script gave one of its pieces, taken toward the map's dusk. It goes in
+  // a few steps and not every frame, because each step repaints all of those pieces.
+  const chairPaint = scene.filter((n) => n.getAttribute("data-layer") === "front" && n.style.background).map((n) => [n, n.style.background]);
+  const DUSK = [0.4, 0.39, 0.62], STEPS = 5;
+  const tint = (paint, v) => paint.replace(/(rgba?\()(\d+), (\d+), (\d+)/g, (_, open, ...c) => open + c.slice(0, 3).map((n, i) => Math.round(n * (1 - v * (1 - DUSK[i])))).join(", "));
+  const dusk = { v: -1, step: 0 };
   function shade(v) {
     if (v === dusk.v) return;
     dusk.v = v;
     for (const n of nightOnly) { n.style.opacity = v; n.toggleAttribute("data-on", v > 0); }
     for (const n of dayOnly) n.style.opacity = 1 - v;
+    const step = Math.round(v * STEPS) / STEPS;
+    if (step !== dusk.step) { dusk.step = step; for (const [n, paint] of chairPaint) n.style.background = tint(paint, step); }
     root.toggleAttribute("data-night", v >= 0.5);
     html.toggleAttribute("data-desk-stage-night", v >= 0.5);
   }
-  const turn = () => shade(dark() ? 1 : 0);
-  turn();
+  // A change of scheme while the room is at rest is a crossfade of half a second, which the camera
+  // loop writes a frame at a time (see wander). Anywhere else, and under reduced motion, it is one step.
+  const TURN = 500;
+  const turn = () => {
+    dusk.to = dark() ? 1 : 0;
+    if (view() !== VIEW.out || busy || cam.u < 1 || reduced()) shade(dusk.to); else { dusk.from = dusk.v; dusk.t0 = performance.now(); }
+  };
+  shade((dusk.to = dark() ? 1 : 0));
   const watching = new MutationObserver(turn);
   watching.observe(html, { attributes: true, attributeFilter: ["data-color-scheme"] });
   system.addEventListener("change", turn, { signal: listeners.signal });
@@ -874,6 +907,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   async function zoomIn() {
     if (view() !== VIEW.out) return false;
     busy = true;
+    shade(dusk.to);                               // a turn of the lamp that was still fading lands at once
     root.removeAttribute("data-idle");
     // The orbit is left where it is and eases out as the camera goes in, since the lens scales it by
     // how far out the camera is. Set to zero here, the room swung back to its resting angle in one
@@ -927,6 +961,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     if (listeners.signal.aborted) return;
     requestAnimationFrame(wander);
     if (view() !== VIEW.out || busy || cam.u < 1) return;
+    if (dusk.v !== dusk.to) { const k = Math.min(1, (now - dusk.t0) / TURN); shade(dusk.from + (dusk.to - dusk.from) * k * k * (3 - 2 * k)); }
     // t counts from the moment the move ended, so the drift starts at the resting pose, and both
     // the drift and the lean are let in over the first second and a half. Without that the camera
     // set off toward the pointer at full speed on the frame the move ended.

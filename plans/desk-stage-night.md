@@ -1,6 +1,6 @@
 ---
 id: desk-stage-night
-status: todo
+status: done
 track: desk-stage
 depends: []
 touches:

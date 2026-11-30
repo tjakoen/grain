@@ -21,9 +21,20 @@ The camera uses flat, in and out views. The in view maps the single live screen 
 
 The camera was fitted to the day reference: a long lens, the room turned eleven degrees so its right end is nearer, and eye level a little above the monitor's centre. The room keeps the reference's proportions, is scaled to the viewport's height and is cropped from its centre, so a wider window shows more wall. Dragging turns the room about the screen by up to nine degrees and it springs back. The monitor housing is rebuilt around the page's own size, so the bezel always frames the real viewport.
 
-The paint is baked from the reference by tools/desk-stage-art.mjs. Each visible face takes the patch of the painting that shows it, rectified to the face's own rectangle. The plant and the cat are keyed out of the wall and keep their cast shadows as a soft veil. The rug is painted by the tool, because the reference shows only part of it. Faces the reference never shows use the oak tile and the day palette at the top of the scene stylesheet. The night room is not painted yet: the dark scheme dims the day palette and lights the lamp as a placeholder.
+The paint is baked from the reference by tools/desk-stage-art.mjs. Each visible face takes the patch of the painting that shows it, rectified to the face's own rectangle. The plant and the cat are keyed out of the wall and keep their cast shadows as a soft veil. The rug is painted by the tool, because the reference shows only part of it. Faces the reference never shows use the oak tile and the day palette at the top of the scene stylesheet.
+The shade lamp calls the Grain theme switcher.
 
-The shade lamp calls the Grain theme switcher. The day prototype uses procedural surfaces and lighting. The dark scheme dims the day model. A separately lit night room is future work.
+## Night
+
+The room follows the scheme the page is in: the explicit data-color-scheme attribute where there is one, and the system's setting where there is not. The script marks the stage with data-night and the document with data-desk-stage-night, and every night rule in the stylesheet is keyed to those marks.
+
+Night is the day room under a light map. The map is one large soft plane, drawn last in the back layer, with a multiply blend: dusk blue where nothing is lit, near white and warm where the lamp shines, with a warm band along the string of lights, a cool glow round the screen and the sky's light in the window. Every surface keeps its day paint, no plane carries a filter, and nothing more is fetched for night. The map blends only while it shows, so the day room does not pay for it.
+
+Whatever gives off light is drawn after the map: the lit bulbs, the lamp's glow and the dog's z's. The window takes a night sky with stars behind the tree, the clouds are cleared, and a thin veil takes the tree to a dark shape. The chair is drawn over the page, where the map cannot reach, so the script darkens each colour it gave the chair, and the fabric takes a dusk wash.
+
+At night the cat is awake: its eyes are open, look at the camera and blink twice in each loop of about six seconds. The dog is asleep: its head is lowered, its eye is shut, the bone is set down before the bed, and three pale z's rise from it. By day both are as they were, the cat asleep under its z's and the dog chewing.
+
+A change of scheme while the room is at rest is a crossfade of half a second, written by the camera loop a frame at a time. The chair goes in five steps and the animals change at the midpoint. During the camera's move, and under reduced motion, the change is one step. The screen is the live page, so at night it shows the site's dark theme and the room gives it a modest glow.
 
 ### Second day pass
 

@@ -588,7 +588,10 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   // when the chair's planes follow the camera, in performance.now() time. CLEAR is a little under
   // the delay before the chair fades in, so its pose is live before the first frame it can be seen
   // in, and a little over the time it takes to fade out.
-  const front = { from: 0, until: Infinity, t0: 0, o: 0 }, CLEAR = { out: 440, in: 320 }, FADE = { wait: 500, out: 450, in: 280 };
+  // t0 is when the move began, and it is Infinity until one has: the fade is counted from it, so a
+  // chair that is painted at rest behind the page before the move stays clear. Counted from zero it
+  // was whole for those frames, and stood on the page at its resting pose until the camera started.
+  const front = { from: 0, until: Infinity, t0: Infinity, o: 0 }, CLEAR = { out: 440, in: 320 }, FADE = { wait: 500, out: 450, in: 280 };
   for (const n of scene) if ((n.front = n.getAttribute("data-layer") === "front")) n.style.opacity = 0;
   let sized = "", skipped = 0;
   function syncGeometry() {
@@ -721,7 +724,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     // is already pulling back arrive late, and the room is seen half built.
     const still = reduced();
     cam.u = 0;
-    front.from = front.until = Infinity;          // the chair is painted at rest and held there
+    front.t0 = front.from = front.until = Infinity;   // the chair is painted at rest, clear, and held there
     root.setAttribute("data-warm", "");
     aim();
     if (still) await Promise.resolve(); else { await nextFrame(); await new Promise((r) => setTimeout(r, 160)); }

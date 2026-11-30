@@ -24,30 +24,48 @@ mkdirSync(out, { recursive: true });
 const CHAIR_BACK = [[690,771],[722,762],[780,758],[832,760],[866,772],[888,796],[900,840],[907,910],[908,1000],[904,1050],[892,1082],[862,1099],[800,1104],[740,1101],[702,1088],[682,1056],[672,1000],[667,900],[668,830],[676,794]];
 
 // The ivy on the bookshelf, drawn here and baked to a bitmap, since a vector this size is drawn again
-// each time the camera moves: a pot standing on the shelf's top (164 down, 177 across in
-// this picture) and vines that arch out of it and hang down the shelf's left side, each carrying
-// heart leaves with a drawn edge and a midrib. Nothing of it is cut from the reference, so no wall
-// or shelf comes along behind the leaves.
+// each time the camera moves. The pot stands on the shelf's top (164 down, 177 across in this
+// picture) and the plant grows out of its mouth: short stems and a mound of leaves rise from inside
+// the rim and are drawn before the pot, so its front lip stands in front of them; the vines start in
+// that mound, arch up over the rim's left side and hang down the shelf's side; and a few leaves lie
+// over the top of the rim last, where the vines leave it. The pot's front stays clear below the rim.
+// Every leaf is a heart with a drawn edge and a midrib. Nothing is cut from the reference, so no
+// wall or shelf comes along behind the leaves.
 function ivy() {
   let seed = 41; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, tones = ["#6b8a4c", "#7d9a59", "#587640", "#8fa866", "#4f6c3b", "#768f52"], f = (n) => n.toFixed(1), leaves = [];
-  let vines = "";
+  const leaf = (x, y, turn, size) => `<g transform='translate(${f(x)} ${f(y)}) rotate(${f(turn)}) scale(${size.toFixed(2)})'><path d='M0 0C-13 -11 -27 2 -20 21C-14 34 -4 39 0 48C4 39 14 34 20 21C27 2 13 -11 0 0Z' fill='${tones[(r() * tones.length) | 0]}'/><path d='M0 4Q-2 24 0 42' fill='none' stroke='#b9cc94' stroke-opacity='.6' stroke-width='1.4'/></g>`;
+  let vines = "", stems = "";
   //            where it lands, how far out it swings
   for (const [ex, ey, sway] of [[204, 372, 30], [150, 468, -26], [96, 640, 22], [58, 520, -18], [176, 250, -14], [122, 316, 20], [34, 404, 12], [226, 214, 10], [78, 258, -10]]) {
-    const sx = 236 + r() * 44, sy = 92 + r() * 8, cx = (sx + ex) / 2 - 34 - r() * 20, cy = sy - 26 - r() * 24, at = (t, a, b, c) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
+    // from inside the mouth, up, then over the left of the rim: the arch stands higher the further the vine reaches
+    const sx = 240 + r() * 40, sy = 92, reach = (sx - ex) / 250, cx = sx - 30 - reach * 70 - r() * 14, cy = 58 - reach * 62 - r() * 14, at = (t, a, b, c) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
     const pts = [];
-    for (let i = 0; i <= 8; i++) pts.push([at(i / 8, sx, cx, ex), at(i / 8, sy, cy, Math.min(ey, 190))]);      // out of the pot and over the edge
+    for (let i = 0; i <= 8; i++) pts.push([at(i / 8, sx, cx, ex), at(i / 8, sy, cy, Math.min(ey, 190))]);
     const drop = Math.max(0, ey - 190), steps = Math.ceil(drop / 30);
     for (let i = 1; i <= steps; i++) { const t = i / steps; pts.push([ex + Math.sin(t * 3.1 + sway) * sway * 0.5 * t, 190 + drop * t]); }
     vines += `<path d='M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join("L")}'/>`;
     pts.forEach(([x, y], i) => {
-      if (i < 3 || r() > 0.7) return;
+      if (i < 2 || r() > 0.7) return;
       const side = i % 2 ? 1 : -1, size = (0.66 + r() * 0.4) * (1 - 0.2 * (i / pts.length));
-      leaves.push([y, `<g transform='translate(${f(x + side * (5 + r() * 7))} ${f(y - 4)}) rotate(${f(side * (16 + r() * 34))}) scale(${size.toFixed(2)})'><path d='M0 0C-13 -11 -27 2 -20 21C-14 34 -4 39 0 48C4 39 14 34 20 21C27 2 13 -11 0 0Z' fill='${tones[(r() * tones.length) | 0]}'/><path d='M0 4Q-2 24 0 42' fill='none' stroke='#b9cc94' stroke-opacity='.6' stroke-width='1.4'/></g>`]);
+      leaves.push([y, leaf(x + side * (5 + r() * 7), y - 4, side * (16 + r() * 34), size)]);
     });
   }
   leaves.sort((p, q) => p[0] - q[0]);
-  return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 313 753'>${`<path d='M228 96L296 96L286 160Q262 168 238 160Z' fill='#d9c3a3' stroke='#564234' stroke-opacity='.8' stroke-width='2' stroke-linejoin='round'/><path d='M224 88L300 88L298 102L226 102Z' fill='#e6d3b5' stroke='#564234' stroke-opacity='.8' stroke-width='2' stroke-linejoin='round'/>` +
-    `<filter id='s'><feGaussianBlur stdDeviation='0.45'/></filter><g filter='url(#s)'><g fill='none' stroke='#4d6a38' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>${vines}</g><g stroke='#3a4a28' stroke-opacity='.8' stroke-width='1.7' stroke-linejoin='round'>${leaves.map((l) => l[1]).join("")}</g></g>`}</svg>`;
+  // the mound: leaves on short stems standing in the mouth, fanned up and out, drawn behind the pot's lip
+  const mound = [], over = [];
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14, bx = 238 + t * 48 + (r() - 0.5) * 6, lean = (t - 0.5) * 2, tall = 22 + r() * 30 * (1 - Math.abs(lean) * 0.5), tx = bx + lean * 22 + (r() - 0.5) * 8, ty = 94 - tall;
+    stems += `<path d='M${f(bx)} 96Q${f(bx + lean * 4)} ${f(94 - tall * 0.6)} ${f(tx)} ${f(ty)}'/>`;
+    mound.push([ty, leaf(tx, ty, lean * 62 + (r() - 0.5) * 50 + 180 * (r() > 0.45 ? 1 : 0), 0.52 + r() * 0.3)]);
+  }
+  mound.sort((p, q) => p[0] - q[0]);
+  // and the ones that lie over the rim's top, hiding where the vines leave the mouth
+  for (const [x, y, turn, size] of [[236, 78, 34, 0.58], [252, 74, -12, 0.62], [270, 76, 14, 0.56], [287, 79, -30, 0.54], [226, 86, 58, 0.6]]) over.push(leaf(x + (r() - 0.5) * 4, y, turn + (r() - 0.5) * 10, size));
+  const ink = `stroke='#3a4a28' stroke-opacity='.8' stroke-width='1.7' stroke-linejoin='round'`, stem = `fill='none' stroke='#4d6a38' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'`;
+  return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 313 753'><filter id='s'><feGaussianBlur stdDeviation='0.45'/></filter>` +
+    `<g filter='url(#s)'><g ${stem}>${stems}</g><g ${ink}>${mound.map((l) => l[1]).join("")}</g></g>` +
+    `<path d='M228 96L296 96L286 160Q262 168 238 160Z' fill='#d9c3a3' stroke='#564234' stroke-opacity='.8' stroke-width='2' stroke-linejoin='round'/><path d='M224 88L300 88L298 102L226 102Z' fill='#e6d3b5' stroke='#564234' stroke-opacity='.8' stroke-width='2' stroke-linejoin='round'/>` +
+    `<g filter='url(#s)'><g ${stem}>${vines}</g><g ${ink}>${leaves.map((l) => l[1]).join("")}${over.join("")}</g></g></svg>`;
 }
 
 const jobs = [

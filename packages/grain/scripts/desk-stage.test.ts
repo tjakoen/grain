@@ -195,3 +195,28 @@ test("the planes are built during the wait and join the document once, as the st
   expect(scene.match(/root\.append\(\.\.\.scene\)/g)).toHaveLength(1);
 });
 
+
+test("the chair is clear until its fade begins: the fade is counted from the start of the move", () => {
+  // Before the move the room is painted at rest behind the page with data-warm set, and the chair
+  // is drawn over the page. Its fade was counted from a start time of zero, so for those frames it
+  // was whole, and it stood on the flat page at its resting pose until the camera's first step.
+  expect(scene).toMatch(/const front = \{ from: 0, until: Infinity, t0: Infinity, o: 0 \}/);
+  expect(scene).toMatch(/front\.t0 = front\.from = front\.until = Infinity;[^\n]*\n\s*root\.setAttribute\("data-warm", ""\);\s*aim\(\);/);
+  // the move sets the start, and only after the view is out
+  expect(scene.indexOf("setView(VIEW.out);\n    front.t0 = performance.now();")).toBeGreaterThan(scene.indexOf('root.setAttribute("data-warm", "")'));
+  // the same arithmetic the scene does, before a move has begun: nothing to show
+  const FADE = { wait: 500, out: 450 }, o = (now: number, t0: number) => Math.min(1, Math.max(0, (now - t0 - FADE.wait) / FADE.out));
+  expect(o(123456, Infinity)).toBe(0);
+  expect(o(123456, 0)).toBe(1);      // what it was
+});
+
+test("the ivy grows out of its pot: the mound is drawn before the pot and the vines after it", () => {
+  const tool = readFileSync(join(import.meta.dir, "..", "..", "..", "tools/desk-stage-art.mjs"), "utf8");
+  const ivy = tool.slice(tool.indexOf("function ivy()"), tool.indexOf("const jobs = ["));
+  const out = ivy.slice(ivy.indexOf("return `<svg"));
+  const pot = out.indexOf("M228 96L296 96");
+  expect(pot).toBeGreaterThan(out.indexOf("${mound.map("));     // the pot's lip stands in front of the mound
+  expect(out.indexOf("${vines}")).toBeGreaterThan(pot);          // and the vines pass over the rim
+  expect(ivy).toMatch(/sy = 92/);                                 // every vine starts inside the rim, which spans 88 to 102
+  expect(ivy).toMatch(/const sx = 240 \+ r\(\) \* 40/);          // and between its sides, 228 to 296
+});

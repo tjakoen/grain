@@ -205,9 +205,10 @@ test("the dachshund is one card in the back layer, and it moves only while the r
   expect(build.match(/\b(?:plane|soft)\(/g)).toHaveLength(2);
   expect(build).toMatch(/soft\(4, "dog-shade"/);
   expect(build).toMatch(/"data-part": "dog"/);
-  // painted in this order: the body lies behind the rim, the paws and the head hang over it
+  // painted in this order: the body lies behind the rim, the paws and the head hang over it, and
+  // the bone lies between the jaw and the skull, which is what puts it in the mouth
   expect(build).toMatch(/\["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws"\]/);
-  expect(build).toMatch(/const head = child\(dog, "dog-head", ""\);[\s\S]*child\(head, "dog-jaw", ""\);\s*child\(head, "dog-skull", ""\);/);
+  expect(build).toMatch(/const head = child\(dog, "dog-head", ""\);[\s\S]*child\(head, "dog-jaw", ""\);\s*child\(head, "dog-bone", ""\);[^\n]*\s*child\(head, "dog-skull", ""\);/);
   // every moving part runs only at rest and stops with the watchdog, as the cat's do
   for (const [part, frames] of [["dog-body", "desk-breathe"], ["dog-head", "desk-gnaw"], ["dog-jaw", "desk-chew"], ["dog-tail", "desk-wag"]]) {
     expect(css).toContain(`.desk-stage[data-view="out"][data-idle]:not([data-still]) [data-m="${part}"] { animation: ${frames} `);

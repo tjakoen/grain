@@ -506,7 +506,7 @@ function buildChair() {
 }
 
 // The dachshund, in its bed on the floor to the right of the desk, under the window: black with
-// white legs, working at a rubber bone held between its front paws. It is one card turned to the
+// white legs, working at a yellow rubber bone held in its mouth and under its front paws. It is one card turned to the
 // camera, like every round thing here, over one soft shadow. The bed's back, the dog's body, the
 // bed's front rim, and the paws and head over it are children of that card, painted in that order,
 // so the dog lies inside the bed with no plane of its own to sort. It stands behind the line of the
@@ -519,6 +519,7 @@ function buildDog() {
   for (const m of ["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws"]) child(dog, m, "");
   const head = child(dog, "dog-head", "");      // the head nods as one piece; the jaw works inside it
   child(head, "dog-jaw", "");
+  child(head, "dog-bone", "");                  // across the open mouth: over the jaw, under the lip
   child(head, "dog-skull", "");
 }
 

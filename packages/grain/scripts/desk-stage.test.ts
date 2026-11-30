@@ -22,7 +22,7 @@ test("the page is one live node: never cloned, and never moved in the tree eithe
   // The rig is appended beside the page. The page keeps its parent on entry and on exit, so an
   // iframe, a running animation and every inner scroll position survive.
   expect(scene).toMatch(/root\.append\(\.\.\.scene\)/);
-  expect(scene).not.toMatch(/cloneNode|outerHTML|innerHTML|insertBefore\(page|append\([^)]*\bpage\b/);
+  expect(scene).not.toMatch(/page\.cloneNode|outerHTML|innerHTML|insertBefore\(page|append\([^)]*\bpage\b/);
 });
 
 test("the resting view costs the page nothing: every scene rule is scoped away from flat, and the rig is gone", () => {
@@ -84,7 +84,7 @@ test("the lamp is the only in-scene control and reuses grain's theme door when p
 test("the camera is written onto each plane, and the draw order is fixed", () => {
   // A custom property on the stage is inherited, so changing one repaints every plane and the whole
   // page. The camera is a transform on each plane instead, which moves a layer without repainting it.
-  expect(scene).toMatch(/for \(const n of scene\) if \(chair \|\| !n\.front\) n\.style\.transform = world \+ n\.at;/);
+  expect(scene).toMatch(/for \(const n of scene\) if \(!n\.front \|\| \(chair && \(n\.second \? s > 0 : s < 1\)\)\) n\.style\.transform = world \+ n\.at;/);
   expect(scene).not.toMatch(/setProperty\("--ds-r[xy]"/);
   expect(css).not.toMatch(/--ds-cam|preserve-3d;/);
   // order is the append order, with the chair and the bezel's lip over the page
@@ -190,7 +190,7 @@ test("the chair's planes are held at rest while the chair is clear, and its fade
   expect(scene).toMatch(/FADE = \{ wait: 500, out: 450, in: 280 \}/);
   expect(scene).toMatch(/CLEAR = \{ out: 440, in: 320 \}/);
   expect(scene).toMatch(/if \(n\.front\) n\.style\.opacity = o/);
-  expect(scene).toMatch(/if \(chair \|\| !n\.front\) n\.style\.transform = world \+ n\.at/);
+  expect(scene).toMatch(/if \(!n\.front \|\| \(chair && \(n\.second \? s > 0 : s < 1\)\)\) n\.style\.transform = world \+ n\.at/);
   // at rest the whole room is written and the chair is solid
   expect(scene).toMatch(/chair = u === 1 \|\|/);
   expect(scene).toMatch(/const o = cam\.u === 1 \? 1 :/);
@@ -346,7 +346,7 @@ test("night is the day room under one light map, and no plane carries a filter",
   // every night rule is keyed to the mark the script puts on the stage, or to the document's backdrop
   for (const line of css.split("\n").filter((l) => /^[^/*\s][^{]*\[data-night\]/.test(l))) expect(line).toMatch(/^\.desk-stage\[data-(?:night|live)\]/);
   expect(scene).toMatch(/const dark = \(\) => \{ const set = html\.getAttribute\("data-color-scheme"\); return set \? set === "dark" : system\.matches; \};/);
-  // the map blends only while it shows, is the first piece of the night section, and that section
+  // the map blends only once night has shown, is the first piece of the night section, and that section
   // is the last of the back layer, so the map lies over everything the page does not cover
   expect(css).toMatch(/\[data-m="night"\]\[data-on\] \{ mix-blend-mode: multiply; \}/);
   expect(css.match(/mix-blend-mode/g)).toHaveLength(1);
@@ -357,15 +357,29 @@ test("night is the day room under one light map, and no plane carries a filter",
   expect(night.match(/\b(?:plane|soft)\(/g)).toHaveLength(5);
   // the pieces only one scheme shows are written by the script, with no transition of their own
   expect(css).not.toMatch(/transition:\s*opacity/);
-  expect(scene).toMatch(/for \(const n of nightOnly\) \{ n\.style\.opacity = v; n\.toggleAttribute\("data-on", v > 0\); \}/);
+  // the blend is put on the first time night shows and is never taken off while the room is up:
+  // taking it off at the end of a fade to day dropped other planes for a frame
+  expect(scene).toMatch(/for \(const n of nightOnly\) \{ n\.style\.opacity = v; if \(v > 0\) n\.setAttribute\("data-on", ""\); \}/);
+  expect(scene).not.toMatch(/toggleAttribute\("data-on"/);
   expect(scene).toMatch(/for \(const n of dayOnly\) n\.style\.opacity = 1 - v;/);
 });
 
 test("the lamp turns the room in a crossfade the camera loop writes, and in one step anywhere else", () => {
-  expect(scene).toMatch(/if \(view\(\) !== VIEW\.out \|\| busy \|\| cam\.u < 1 \|\| reduced\(\)\) shade\(dusk\.to\);/);
+  expect(scene).toMatch(/if \(view\(\) !== VIEW\.out \|\| busy \|\| cam\.u < 1 \|\| reduced\(\)\) \{ shade\(dusk\.to\); settle\(\); if \(posed\) aim\(\); \}/);
   expect(scene).toMatch(/if \(dusk\.v !== dusk\.to\) \{ const k = Math\.min\(1, \(now - dusk\.t0\) \/ TURN\);/);
-  // the chair is darkened by the script in a few steps, because the map cannot lie over the page
-  expect(scene).toMatch(/const step = Math\.round\(v \* STEPS\) \/ STEPS;/);
+  // The map cannot lie over the page, so the chair has a night copy that fades over it by opacity.
+  // Nothing of the chair is repainted in a turn: repainting it in steps blanked it on every step.
+  expect(scene).toMatch(/chairs\.night = chairs\.day\.map\(\(n\) => \{ const copy = n\.cloneNode\(true\);/);
+  expect(scene).not.toMatch(/STEPS/);
+  expect(scene).toMatch(/n\.style\.opacity = o \* \(n\.second \? s : s < 1 \? 1 : 0\);/);
+  expect(css).not.toMatch(/\.desk-stage\[data-night\] > \[data-m="(?:seat-light|back-light|caster|caster-hood)"\]/);
+  // the second chair is in the document only for the turn, and the one it replaced leaves in a
+  // frame of its own after the fade; with both held, or leaving on the fade's last frame, the
+  // browser dropped other planes for a frame
+  expect(scene).not.toMatch(/setTimeout\(joinSecond/);
+  expect(scene).toMatch(/else if \(second\.joined && now - dusk\.t0 > TURN \+ 300\) \{ settle\(\); aim\(\); \}/);
+  // the window has a curtain at each side, under one rod
+  expect(scene.match(/plane\("curtain", 178, 1010,/g)).toHaveLength(2);
   expect(scene).toMatch(/watching\.observe\(html, \{ attributes: true, attributeFilter: \["data-color-scheme"\] \}\);/);
   expect(scene).toMatch(/watching\.disconnect\(\);/);
 });

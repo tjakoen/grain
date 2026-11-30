@@ -373,7 +373,8 @@ function buildRoom(config) {
   sprig(WIN.x0 + 360, WIN.y1, WALL - 16, 0.9);
   soft(5, "bloom", hw + 420, hh + 420, facing.front(WIN.x0 - 210, WIN.y0 - 210, WALL + 6), "", DAY);     // daylight spilling past the frame
   plane("curtain", 178, 1010, facing.front(-400, -702, WALL + 20));
-  plane("rod", 1000, 14, facing.front(-412, -712, WALL + 22));
+  plane("curtain", 178, 1010, facing.front(462, -702, WALL + 20));      // its pair, which only a wide window shows
+  plane("rod", 1076, 14, facing.front(-412, -712, WALL + 22));
   // the wall cabinet: the desk's own oak, two doors and their pulls
   soft(4, "shade-under", 720, 320, facing.right(LEFT, -330, 935));             // what it shades on the wall beneath it: wider than the cabinet, so it can thin out at both ends
   plane("oak-side", 140, 550, facing.under(LEFT, -330, 850), "", { "data-ink": "" });
@@ -697,29 +698,60 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   const system = matchMedia("(prefers-color-scheme: dark)");
   const dark = () => { const set = html.getAttribute("data-color-scheme"); return set ? set === "dark" : system.matches; };
   const nightOnly = scene.filter((n) => n.hasAttribute("data-night")), dayOnly = scene.filter((n) => n.hasAttribute("data-day"));
-  // The chair stands over the page, where the map cannot reach it, so its colours are darkened
-  // here: every colour the script gave one of its pieces, taken toward the map's dusk. It goes in
-  // a few steps and not every frame, because each step repaints all of those pieces.
-  const chairPaint = scene.filter((n) => n.getAttribute("data-layer") === "front" && n.style.background).map((n) => [n, n.style.background]);
-  const DUSK = [0.4, 0.39, 0.62], STEPS = 5;
-  const tint = (paint, v) => paint.replace(/(rgba?\()(\d+), (\d+), (\d+)/g, (_, open, ...c) => open + c.slice(0, 3).map((n, i) => Math.round(n * (1 - v * (1 - DUSK[i])))).join(", "));
-  const dusk = { v: -1, step: 0 };
+  // The chair stands over the page, where the map cannot reach it, so there are two chairs: the day
+  // one, and a copy with every colour the script gave it taken toward the map's dusk. A turn of the
+  // lamp fades one over the other by opacity alone. Repainting the one chair in steps was tried
+  // first, and every step blanked its pieces for a frame: that was a flash on each step.
+  // The chair the room opens with is in the scene. The other joins the document only for a turn and
+  // the one it replaced leaves when the turn ends, so the room holds two chairs for half a second
+  // and one at every other time. Held at rest, clear, the second chair's 202 layers took the room
+  // past what the browser keeps painted, and it dropped other planes for a frame.
+  const DUSK = [0.4, 0.39, 0.62];
+  const tint = (paint) => paint.replace(/(rgba?\()(\d+), (\d+), (\d+)/g, (_, open, ...c) => open + c.slice(0, 3).map((n, i) => Math.round(n * DUSK[i])).join(", "));
+  const chairs = { day: scene.filter((n) => n.getAttribute("data-layer") === "front") };
+  chairs.night = chairs.day.map((n) => { const copy = n.cloneNode(true); copy.at = n.at; copy.setAttribute("data-chair", "night"); if (copy.style.background) copy.style.background = tint(copy.style.background); return copy; });
+  const opensAtNight = dark(), second = { kind: opensAtNight ? "day" : "night", joined: false };
+  if (opensAtNight) scene = [...scene.filter((n) => !chairs.day.includes(n)), ...chairs.night];
+  for (const n of chairs[second.kind]) { n.second = true; n.style.opacity = 0; }
+  function joinSecond() {
+    if (second.joined || !scene || root.getAttribute("data-view") === "flat") return;
+    second.joined = true;
+    for (const n of chairs[second.kind]) n.front = true;
+    root.append(...chairs[second.kind]);
+    scene.push(...chairs[second.kind]);
+  }
+  // when a turn has ended: the chair that no longer shows leaves, and waits to be the second next time
+  function settle() {
+    if (!second.joined) return;
+    const s = second.kind === "night" ? dusk.v : 1 - dusk.v;
+    if (s !== 0 && s !== 1) return;
+    const gone = s === 0 ? second.kind : second.kind === "night" ? "day" : "night", leaving = new Set(chairs[gone]);
+    for (const n of leaving) { n.remove(); n.second = true; n.style.opacity = 0; }
+    scene = scene.filter((n) => !leaving.has(n));
+    for (const n of scene) n.second = false;
+    second.kind = gone; second.joined = false;
+  }
+  const dusk = { v: -1 };
   function shade(v) {
     if (v === dusk.v) return;
     dusk.v = v;
-    for (const n of nightOnly) { n.style.opacity = v; n.toggleAttribute("data-on", v > 0); }
+    // data-on puts the map's blend on. It is never taken off again while the room is up: taken off
+    // on the last frame of a fade to day, the browser rebuilt the room's layers and dropped other
+    // planes for that frame.
+    for (const n of nightOnly) { n.style.opacity = v; if (v > 0) n.setAttribute("data-on", ""); }
     for (const n of dayOnly) n.style.opacity = 1 - v;
-    const step = Math.round(v * STEPS) / STEPS;
-    if (step !== dusk.step) { dusk.step = step; for (const [n, paint] of chairPaint) n.style.background = tint(paint, step); }
+    if (posed) aim();                              // the chairs' opacity is written with the camera
     root.toggleAttribute("data-night", v >= 0.5);
     html.toggleAttribute("data-desk-stage-night", v >= 0.5);
   }
   // A change of scheme while the room is at rest is a crossfade of half a second, which the camera
   // loop writes a frame at a time (see wander). Anywhere else, and under reduced motion, it is one step.
   const TURN = 500;
+  let posed = false;                               // the planes have had their first pose
   const turn = () => {
     dusk.to = dark() ? 1 : 0;
-    if (view() !== VIEW.out || busy || cam.u < 1 || reduced()) shade(dusk.to); else { dusk.from = dusk.v; dusk.t0 = performance.now(); }
+    joinSecond();
+    if (view() !== VIEW.out || busy || cam.u < 1 || reduced()) { shade(dusk.to); settle(); if (posed) aim(); } else { dusk.from = dusk.v; dusk.t0 = performance.now(); }
   };
   shade((dusk.to = dark() ? 1 : 0));
   const watching = new MutationObserver(turn);
@@ -784,11 +816,15 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     // the magnified start of the move they are half the planes in the room, each restyled and
     // painted again at a new size every frame, and that was the cost of a cold entry.
     const now = performance.now(), chair = u === 1 || (now >= front.from && now <= front.until);
-    for (const n of scene) if (chair || !n.front) n.style.transform = world + n.at;
+    // how much of the second chair shows. It lies over the first, which stays whole under it until
+    // the second is whole, so the page is never seen through a chair that is half way. A chair that
+    // is clear is not written, as a chair the camera cannot see is not.
+    const s = second.joined ? (second.kind === "night" ? dusk.v : 1 - dusk.v) : 0;
+    for (const n of scene) if (!n.front || (chair && (n.second ? s > 0 : s < 1))) n.style.transform = world + n.at;
     // The chair's fade is written here too, in the frame that already restyles its planes. As a
     // CSS transition it was 215 animations for the browser to keep in step with those writes.
     const o = cam.u === 1 ? 1 : front.until === Infinity ? Math.min(1, Math.max(0, (now - front.t0 - FADE.wait) / FADE.out)) : Math.max(0, 1 - (now - front.t0) / FADE.in);
-    if (o !== front.o) { front.o = o; for (const n of scene) if (n.front) n.style.opacity = o; }
+    if (o !== front.o || s !== front.s) { front.o = o; front.s = s; for (const n of scene) if (n.front) n.style.opacity = o * (n.second ? s : s < 1 ? 1 : 0); }
     // The page is the glass: it takes the same camera as the monitor around it, turn included, so
     // it stays in the bezel. Its size is the viewport's on the screen and the glass's at rest, and
     // it is resized for real along the way, in the same frame as the camera, so there is no second
@@ -877,7 +913,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     cam.u = 0;
     front.t0 = front.from = front.until = Infinity;   // the chair is painted at rest, clear, and held there
     root.setAttribute("data-warm", "");
-    aim();
+    aim(); posed = true;
     // The window's scroll becomes the page's own. Reading or writing a scroll position makes the
     // browser style and lay out everything at once, so it comes after the planes have their first
     // pose: set before it, every plane was styled twice, once bare and once posed.
@@ -909,7 +945,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   async function zoomIn() {
     if (view() !== VIEW.out) return false;
     busy = true;
-    shade(dusk.to);                               // a turn of the lamp that was still fading lands at once
+    shade(dusk.to); settle();                     // a turn of the lamp that was still fading lands at once
     root.removeAttribute("data-idle");
     // The orbit is left where it is and eases out as the camera goes in, since the lens scales it by
     // how far out the camera is. Set to zero here, the room swung back to its resting angle in one
@@ -927,7 +963,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     const y = page.scrollTop;
     cancelAnimationFrame(travel);
     listeners.abort();
-    watching.disconnect();
+    watching.disconnect(); posed = false;
     for (const n of scene) n.remove();
     scene = art = null;
     for (const prop of ["transform", "width", "height"]) page.style.removeProperty(prop);
@@ -964,6 +1000,8 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     requestAnimationFrame(wander);
     if (view() !== VIEW.out || busy || cam.u < 1) return;
     if (dusk.v !== dusk.to) { const k = Math.min(1, (now - dusk.t0) / TURN); shade(dusk.from + (dusk.to - dusk.from) * k * k * (3 - 2 * k)); }
+    // the chair that no longer shows leaves a moment after the fade, in a frame of its own
+    else if (second.joined && now - dusk.t0 > TURN + 300) { settle(); aim(); }
     // t counts from the moment the move ended, so the drift starts at the resting pose, and both
     // the drift and the lean are let in over the first second and a half. Without that the camera
     // set off toward the pointer at full speed on the frame the move ended.

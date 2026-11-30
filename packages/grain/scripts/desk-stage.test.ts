@@ -195,3 +195,15 @@ test("the planes are built during the wait and join the document once, as the st
   expect(scene.match(/root\.append\(\.\.\.scene\)/g)).toHaveLength(1);
 });
 
+
+test("a solid's strips are laid on by a matrix and not cut by a clip-path, and the strips nothing shows are not built", () => {
+  // A clip-path that is not a rectangle is a mask layer and a surface of its own for every plane
+  // that carries one. The strips of the seat and the back were sixty of them.
+  const solid = scene.slice(scene.indexOf("function solid("), scene.indexOf("// small seeded random"));
+  expect(solid).toContain("warp(");
+  expect(solid.slice(solid.indexOf("const strip ="), solid.indexOf("const face ="))).not.toContain("clip-path");
+  expect(scene).toMatch(/function warp\([^)]*\)\s*\{[\s\S]*?\(fw \* Z\) \/ size[\s\S]*?matrix3d\(/);
+  // found by hiding each plane in turn; they are named by edge, and the chair's builders take them
+  expect(scene).toContain("const CHAIR_UNSEEN =");
+  expect(scene.match(/unseen: CHAIR_UNSEEN\.(seat|back|bar)/g)?.length).toBe(3);
+});

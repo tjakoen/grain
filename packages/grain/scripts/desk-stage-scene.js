@@ -183,22 +183,40 @@ function slim(path, tol = 0.7) {
 // A plane from its top left corner and the two unit vectors it grows along. Its face is u × v.
 const quad = (m, w, h, o, u, v, css, attrs) => plane(m, w, h, `${T(...o)} matrix3d(${[...u, 0, ...v, 0, ...vcross(u, v), 0, 0, 0, 0, 1].map((n) => Math.round(n * 1e5) / 1e5).join(",")})`, css, attrs);
 
+// A plane laid onto any flat four-sided shape: its corners go to the four points, which are given
+// clockwise from the top left in the flat frame with origin o and axes u and v. A trapezoid is drawn
+// this way and not as a rectangle cut by a clip-path, because a clip-path that is not a rectangle
+// gives the plane a mask layer and a surface of its own to be drawn through: the chair's strips
+// alone were sixty of those, and they were two thirds of what the room cost the GPU each frame. The
+// bottom row of the matrix is the perspective that narrows one end. Chrome divides it by the
+// plane's zoom, as it multiplies a length, so it is multiplied here first.
+function warp(m, w, h, o, u, v, [p0, p1, p2, p3], css, attrs) {
+  const [x1, y1, x2, y2, x3, y3] = [p1, p2, p3].flatMap((p) => [p[0] - p0[0], p[1] - p0[1]]);
+  const sx = x2 - x1 - x3, sy = y2 - y1 - y3, dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, det = dx1 * dy2 - dy1 * dx2;
+  const g = (sx * dy2 - dx2 * sy) / det, k = (dx1 * sy - sx * dy1) / det;
+  const column = (fx, fy, fw, size) => [...u.map((n, i) => (n * fx + v[i] * fy) / size), (fw * Z) / size];
+  const M = [...column(x1 + g * x1, y1 + g * y1, g, w), ...column(x3 + k * x3, y3 + k * y3, k, h), ...vcross(u, v), 0, 0, 0, 0, 1];
+  return plane(m, w, h, `${T(...vadd(vadd(o, u, p0[0]), v, p0[1]))} matrix3d(${M.map((n) => Number(n.toPrecision(7))).join(",")})`, css, attrs);
+}
+
 // A tube along a path: one capsule for each stretch, turned about its own axis to face the camera
 // and shaded across its width, so a bend is a run of capsules that overlap into one curve. The ink
 // is the same capsules drawn first and a little fatter. `flat` shades it as a bar with a lit top.
+// `unseen` names the stretches no camera angle shows, which are not built.
 function pipe(way, r, [dark, mid, light], o = {}) {
-  const path = slim(way);
+  const path = slim(way), unseen = o.unseen || [];
   const lay = (grow, paint) => path.slice(1).forEach((q, i) => {
     const p = path[i], along = vadd(q, p, -1), len = Math.hypot(...along), a = norm(along), across = vcross(eye, a);
-    if (len < 0.5 || Math.hypot(...across) < 0.08) return;
+    if (len < 0.5 || Math.hypot(...across) < 0.08 || unseen.includes(i)) return;
     const v = norm(across), R = r + grow;
     quad("", len + R * 2, R * 2, vadd(vadd(p, a, -R), v, -R), a, v, `border-radius:${px(R)};background:${paint(v)}`, o.attrs);
   });
-  lay(INK_W, () => INK);
   // The light sits where the tube's side turns toward the sun, so it slides round a bend from one
   // capsule to the next and no joint shows a jump in tone.
-  lay(0, (v) => { const at = Math.round(50 + 38 * vdot(v, sun)), soft2 = o.flat ? 8 : 24;
-    return `linear-gradient(180deg,${at > soft2 + 6 ? `${dark} 0,${mid} ${Math.max(0, at - soft2 - 22)}%,` : ""}${light} ${Math.max(0, at - soft2 / 2)}%,${light} ${Math.min(100, at + soft2 / 2)}%${at < 94 - soft2 ? `,${mid} ${Math.min(100, at + soft2 + 22)}%,${dark} 100%` : ""})`; });
+  const shade = (v) => { const at = Math.round(50 + 38 * vdot(v, sun)), soft2 = o.flat ? 8 : 24;
+    return `linear-gradient(180deg,${at > soft2 + 6 ? `${dark} 0,${mid} ${Math.max(0, at - soft2 - 22)}%,` : ""}${light} ${Math.max(0, at - soft2 / 2)}%,${light} ${Math.min(100, at + soft2 / 2)}%${at < 94 - soft2 ? `,${mid} ${Math.min(100, at + soft2 + 22)}%,${dark} 100%` : ""})`; };
+  lay(INK_W, () => INK);
+  lay(0, shade);
 }
 const fabricTones = (c) => [rgb(c, 0.66), rgb(c, 0.9), rgb(c, 1.08)];
 
@@ -208,7 +226,8 @@ const fabricTones = (c) => [rgb(c, 0.66), rgb(c, 0.9), rgb(c, 1.08)];
 // face away from every camera angle are not built. The last ring is closed by the cap, a textured
 // face with its light as a plane of its own. The ink is the outline a little larger, drawn first at
 // both ends of the solid and along the strips that stand on its silhouette, and again under the cap
-// as a seam.
+// as a seam. `unseen` names, by the outline's edge, the ink strips and each band's strips that stand
+// behind another piece from every angle the camera reaches; those are not built.
 function solid(frame, outline, rings, tone, o = {}) {
   const { at, e1, e2, e3 } = frame, N = outline.length, reach = outline.reduce((s, p) => s + Math.hypot(...p), 0) / N;
   const pt = ([x, y], [s, h]) => vadd(vadd(vadd(at, e1, x * s), e2, y * s), e3, h);
@@ -223,19 +242,19 @@ function solid(frame, outline, rings, tone, o = {}) {
     if (vdot(vcross(u, v), s.n) < 0) { u = u.map((k) => -k); flip = true; }
     const flatPts = s.c.map((p) => { const d = vadd(p, s.c[0], -1); return [vdot(d, u), vdot(d, v)]; }), b = bounds(flatPts), g = 0.7;
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2, grown = flatPts.map(([x, y]) => [x + Math.sign(x - cx) * g, y + Math.sign(y - cy) * g]);
-    quad("", b.w + g * 2, b.h + g * 2, vadd(vadd(s.c[0], u, b.x - g), v, b.y - g), u, v, `clip-path:${polygon(grown, b.x - g, b.y - g)};background:${paint(flip)}`, o.attrs);
+    warp("", b.w + g * 2, b.h + g * 2, s.c[0], u, v, flip ? [grown[1], grown[0], grown[3], grown[2]] : grown, `background:${paint(flip)}`, o.attrs);
   };
   const face = (m, [s, h], css) => {
     const up = vdot(vcross(e1, e2), eye) > 0, u = up ? e1 : e1.map((k) => -k), pts = outline.map(([x, y]) => [(up ? x : -x) * s, y * s]), b = bounds(pts);
     quad(m, b.w, b.h, vadd(vadd(vadd(at, u, b.x), e2, b.y), e3, h), u, e2, `clip-path:${polygon(pts, b.x, b.y)};${css || ""}`, o.attrs);
   };
-  const wide = Math.max(...rings.map((r) => r[0])), fat = INK_W / reach, first = rings[0], last = rings[rings.length - 1];
+  const wide = Math.max(...rings.map((r) => r[0])), fat = INK_W / reach, first = rings[0], last = rings[rings.length - 1], unseen = o.unseen || {};
   face("", [first[0] + fat, first[1]], `background:${INK}`);
   face("", [last[0] + fat, last[1]], `background:${INK}`);
-  for (const s of band([wide + fat, first[1]], [wide + fat, last[1]])) if (Math.abs(vdot(s.n, eye)) < 0.26) strip(s, () => INK);
+  band([wide + fat, first[1]], [wide + fat, last[1]]).forEach((s, i) => { if (Math.abs(vdot(s.n, eye)) < 0.26 && !unseen.ink?.includes(i)) strip(s, () => INK); });
   rings.slice(1).forEach((B, k) => {
     const strips = band(rings[k], B), corner = (i) => tone(norm(vadd(strips[(i + N - 1) % N].n, strips[i].n)));
-    strips.forEach((s, i) => { if (vdot(s.n, eye) > -0.14) strip(s, (flip) => `linear-gradient(90deg,${corner(flip ? (i + 1) % N : i)},${corner(flip ? i : (i + 1) % N)})`); });
+    strips.forEach((s, i) => { if (vdot(s.n, eye) > -0.14 && !unseen.bands?.[k]?.includes(i)) strip(s, (flip) => `linear-gradient(90deg,${corner(flip ? (i + 1) % N : i)},${corner(flip ? i : (i + 1) % N)})`); });
   });
   if (!o.cap) return;
   face("", [last[0] + fat * 0.7, last[1]], `background:${INK}`);
@@ -464,6 +483,11 @@ function buildLamp() {
 // padded solids with turned edges; an arm each side that is one bent tube under a pad, sweeping
 // down from the pad's front and back under the seat; a bar that carries the back; a gas lift; and
 // five spokes sloping to hooded casters. It is turned on its own axis, as the reference's is.
+// The strips and the one stretch of tube that another piece of the chair covers at rest, at every
+// corner of the orbit and all the way through the move, found by hiding each plane in turn and
+// comparing the pictures. They go with the chair's shape and place: a change to CHAIR, CHAIR_BACK,
+// the seat's outline or the orbit means finding them again.
+const CHAIR_UNSEEN = { seat: { ink: [2], bands: [[15], [15]] }, back: { ink: [23, 24], bands: [[23, 24], [29, 30, 31, 32]] }, bar: [7] };
 function buildChair() {
   const yaw = (CHAIR.yaw * Math.PI) / 180, cos = Math.cos(yaw), sin = Math.sin(yaw);
   const world = ([x, y, z]) => [x * cos + z * sin, y, -x * sin + z * cos], local = ([x, y, z]) => [x * cos - z * sin, y, x * sin + z * cos];
@@ -491,16 +515,16 @@ function buildChair() {
     // the far arm: only the end of its pad shows past the back
     pipe([[-196, -470, 124], [-196, -470, -140]], 15, pad, { flat: true });
     // the seat: a deep cushion, turned under at the bottom and over at the top
-    solid({ at: [0, -272, -34], e1: [1, 0, 0], e2: [0, 0, 1], e3: [0, -1, 0] }, roundRect(332, 314, 104, 5), [[0.94, 0], [1, 40], [0.93, 62]], fabric, { cap: "fabric", light: "seat-light" });
+    solid({ at: [0, -272, -34], e1: [1, 0, 0], e2: [0, 0, 1], e3: [0, -1, 0] }, roundRect(332, 314, 104, 5), [[0.94, 0], [1, 40], [0.93, 62]], fabric, { cap: "fabric", light: "seat-light", unseen: CHAIR_UNSEEN.seat });
     // the near arm: from behind the back, along under the pad, down in a curve and back under the seat
     const ax = 186;
     pipe(curve([[ax - 26, -452, 176], [ax - 4, -452, 96], [ax, -452, -20], [ax, -452, -150], [ax, -440, -186], [ax, -404, -204], [ax, -340, -204], [ax - 4, -292, -190], [ax - 22, -264, -150], [ax - 70, -256, -70], [60, -254, 40], [16, -254, 96]], 3), 8, metal);
     pipe([[ax + 2, -470, 70], [ax + 2, -470, -170]], 15, pad, { flat: true });
     // the bar that carries the back, from under the seat up behind it
-    pipe(curve([[0, -254, 40], [0, -256, 130], [0, -276, 190], [0, -330, 214], [0, -400, 212]], 2), 10, dim);
+    pipe(curve([[0, -254, 40], [0, -256, 130], [0, -276, 190], [0, -330, 214], [0, -400, 212]], 2), 10, dim, { unseen: CHAIR_UNSEEN.bar });
     // the back, leaning a little: its side, the edge turning over, and the rear face inside a seam
     const lean = (7 * Math.PI) / 180, outline = slim(smooth(CHAIR_BACK.map(([x, y]) => [(x - 125) * 1.2, (y - 176) * 1.06]), 3), 0.8);
-    solid({ at: [0, -507, 150], e1: [1, 0, 0], e2: [0, Math.cos(lean), -Math.sin(lean)], e3: [0, Math.sin(lean), Math.cos(lean)] }, outline, [[1, 0], [1, 18], [0.955, 32]], (n) => fabric(n, 0.86), { cap: "fabric", light: "back-light" });
+    solid({ at: [0, -507, 150], e1: [1, 0, 0], e2: [0, Math.cos(lean), -Math.sin(lean)], e3: [0, Math.sin(lean), Math.cos(lean)] }, outline, [[1, 0], [1, 18], [0.955, 32]], (n) => fabric(n, 0.86), { cap: "fabric", light: "back-light", unseen: CHAIR_UNSEEN.back });
   });
   [turn, eye, sun] = was;
 }

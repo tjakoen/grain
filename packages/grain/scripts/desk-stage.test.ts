@@ -309,3 +309,30 @@ test("the room keeps its 160 ms behind the page before the camera moves", () => 
   const entry = scene.slice(scene.indexOf("async function zoomOut()"), scene.indexOf("async function zoomIn()"));
   expect(entry).toMatch(/await nextFrame\(\); await new Promise\(\(r\) => setTimeout\(r, 160\)\);/);
 });
+
+test("the dachshund is one card in the back layer, and it moves only while the room is at rest", () => {
+  // built in the back layer after the room and before the desk: the floor is under it, and the
+  // desk's right end, which stands nearer the camera, is drawn over it
+  expect(scene).toMatch(/buildRoom\(config\); buildShelf\(config\); buildDog\(\); buildDesk\(\); buildDeskTop\(\);\s*const back = planes;/);
+  // one soft shadow and one card; the bed, the dog's parts and the rim are children of the card
+  const build = scene.slice(scene.indexOf("function buildDog()"), scene.indexOf("function buildScene("));
+  expect(build.match(/\b(?:plane|soft)\(/g)).toHaveLength(2);
+  expect(build).toMatch(/soft\(4, "dog-shade"/);
+  expect(build).toMatch(/"data-part": "dog"/);
+  // painted in this order: the body lies behind the rim, the paws and the head hang over it, and
+  // the bone lies between the jaw and the skull, which is what puts it in the mouth
+  expect(build).toMatch(/\["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws"\]/);
+  expect(build).toMatch(/const head = child\(dog, "dog-head", ""\);[\s\S]*child\(head, "dog-jaw", ""\);\s*child\(head, "dog-bone", ""\);[^\n]*\s*child\(head, "dog-skull", ""\);/);
+  // every moving part runs only at rest and stops with the watchdog, as the cat's do
+  for (const [part, frames] of [["dog-body", "desk-breathe"], ["dog-head", "desk-gnaw"], ["dog-jaw", "desk-chew"], ["dog-tail", "desk-wag"]]) {
+    expect(css).toContain(`.desk-stage[data-live]:not([data-still]) [data-m="${part}"] { animation: ${frames} `);
+    expect(css.match(new RegExp(`\\[data-m="${part}"\\][^{]*\\{[^}]*animation`, "g"))).toHaveLength(1);
+  }
+  // each of the dog's own loops starts and ends on the drawn pose, so it never jumps coming round
+  for (const frames of ["desk-chew", "desk-gnaw", "desk-wag"]) {
+    const body = css.slice(css.indexOf(`@keyframes ${frames} {`)).split("\n}")[0];
+    expect(body).toMatch(/\b0%,[^{]*\b100% \{ transform: rotate\(0deg\); \}/);
+  }
+  // reduced motion stops every child of every plane, the jaw inside the head included
+  expect(css).toMatch(/\.desk-stage > i b \{ animation: none !important; \}/);
+});

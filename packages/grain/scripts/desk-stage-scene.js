@@ -559,9 +559,27 @@ function buildChair() {
   [turn, eye, sun] = was;
 }
 
+// The dachshund, in its bed on the floor to the right of the desk, under the window: black with
+// white legs, working at a yellow rubber bone held in its mouth and under its front paws. It is one card turned to the
+// camera, like every round thing here, over one soft shadow. The bed's back, the dog's body, the
+// bed's front rim, and the paws and head over it are children of that card, painted in that order,
+// so the dog lies inside the bed with no plane of its own to sort. It stands behind the line of the
+// desk's front, so it is built before the desk: the desk's right end is drawn over whatever of the
+// bed the camera's turn carries behind it. The page covers it on the way in, as it does the desk.
+const DOG = { x: 235, z: -240, w: 400, h: 200 };
+function buildDog() {
+  soft(4, "dog-shade", DOG.w + 70, 210, facing.top(DOG.x - DOG.w / 2 - 35, FLOOR, DOG.z - 130));
+  const dog = plane("", DOG.w, DOG.h, `${facing.camera(DOG.x, FLOOR - DOG.h, DOG.z)} translateX(${-DOG.w / 2}px)`, "", { "data-part": "dog" });
+  for (const m of ["dog-bed", "dog-tail", "dog-body", "dog-rim", "dog-paws"]) child(dog, m, "");
+  const head = child(dog, "dog-head", "");      // the head nods as one piece; the jaw works inside it
+  child(head, "dog-jaw", "");
+  child(head, "dog-bone", "");                  // across the open mouth: over the jaw, under the lip
+  child(head, "dog-skull", "");
+}
+
 function buildScene(config) {
   planes = []; prefix = ""; marks = {};
-  buildRoom(config); buildShelf(config); buildDesk(); buildDeskTop();
+  buildRoom(config); buildShelf(config); buildDog(); buildDesk(); buildDeskTop();
   const back = planes;
   planes = [];
   buildChair();

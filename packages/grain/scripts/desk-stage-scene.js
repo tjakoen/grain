@@ -735,7 +735,6 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     // staged room. Added while the page was flat they were laid out twice, once as part of the page.
     root.append(...scene);
     page.inert = true;
-    page.scrollTop = y;                           // the window's scroll becomes the page's own
     // Before anything moves, the room is laid out at rest behind the page, which still fills the
     // window, and given a moment to be painted. Its planes are pinned layers, so they keep that
     // paint for the whole move. Painting them while the camera was already pulling back is what
@@ -748,6 +747,10 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     front.from = front.until = Infinity;          // the chair is painted at rest and held there
     root.setAttribute("data-warm", "");
     aim();
+    // The window's scroll becomes the page's own. Reading or writing a scroll position makes the
+    // browser style and lay out everything at once, so it comes after the planes have their first
+    // pose: set before it, every plane was styled twice, once bare and once posed.
+    page.scrollTop = y;
     if (still) await Promise.resolve(); else { await nextFrame(); await new Promise((r) => setTimeout(r, 160)); }
     if (listeners.signal.aborted) return false;
     root.removeAttribute("data-warm"); aim(); if (!still) await nextFrame();

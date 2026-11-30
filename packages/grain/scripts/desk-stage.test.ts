@@ -191,7 +191,10 @@ test("the chair's planes are held at rest while the chair is clear, and its fade
 
 test("the planes are built during the wait and join the document once, as the staged room", () => {
   expect(scene.indexOf("let scene = buildScene(config);")).toBeLessThan(scene.indexOf("await Promise.all([styleReady"));
-  expect(scene).toMatch(/setView\(VIEW\.in\);[\s\S]{0,260}root\.append\(\.\.\.scene\);\s*page\.inert = true;\s*page\.scrollTop = y;/);
+  expect(scene).toMatch(/setView\(VIEW\.in\);[\s\S]{0,260}root\.append\(\.\.\.scene\);\s*page\.inert = true;/);
+  // the scroll hand-over forces a style pass, so it waits for the planes' first pose: one pass, not two
+  expect(scene).toMatch(/root\.setAttribute\("data-warm", ""\);\s*aim\(\);[\s\S]{0,400}page\.scrollTop = y;/);
+  expect(scene.indexOf("page.scrollTop = y;")).toBeGreaterThan(scene.indexOf('root.setAttribute("data-warm", "");'));
   expect(scene.match(/root\.append\(\.\.\.scene\)/g)).toHaveLength(1);
 });
 

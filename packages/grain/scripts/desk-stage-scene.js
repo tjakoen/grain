@@ -355,7 +355,7 @@ function buildRoom(config) {
   plane("curtain", 178, 1010, facing.front(-400, -702, WALL + 20));
   plane("rod", 1000, 14, facing.front(-412, -712, WALL + 22));
   // the wall cabinet: the desk's own oak, two doors and their pulls
-  soft(4, "shade-under", 550, 230, facing.right(LEFT, -330, 850));             // what it shades on the wall beneath it
+  soft(4, "shade-under", 720, 320, facing.right(LEFT, -330, 935));             // what it shades on the wall beneath it: wider than the cabinet, so it can thin out at both ends
   plane("oak-side", 140, 550, facing.under(LEFT, -330, 850), "", { "data-ink": "" });
   soft(2, "doors", 550, 970, facing.right(LEFT + 140, -1300, 850));
   plane("oak-side-v", 140, 970, facing.front(LEFT, -1300, 850), "", { "data-ink": "" });

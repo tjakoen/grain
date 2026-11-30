@@ -120,7 +120,8 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 [data-m="rug"] { background: url("../assets/desk-stage/day/rug.webp") 0 0 / 100% 100%; }
 [data-m="pool"] { background: radial-gradient(closest-side, var(--ds-shade), transparent); }
 [data-m="pool-soft"] { background: radial-gradient(closest-side, rgb(58 36 22 / 0.34), transparent); }
-[data-m="shade-under"] { background: linear-gradient(180deg, rgb(48 30 18 / 0.3), rgb(48 30 18 / 0.1) 50%, transparent); }
+/* the shade under the wall cabinet: deepest where the cabinet meets the wall, thinning downward and toward both ends, with no edge of its own */
+[data-m="shade-under"] { background: radial-gradient(ellipse 50% 100% at 50% 0, rgb(48 30 18 / 0.3), rgb(48 30 18 / 0.16) 34%, rgb(48 30 18 / 0.05) 68%, transparent); }
 [data-m="shade-wall"] { background: linear-gradient(90deg, rgb(48 30 18 / 0.26), rgb(48 30 18 / 0.1) 45%, transparent); }
 /* The shade under the desk is three soft planes: on the wall behind it, on the floor, and on the rug's
    pile. Each is deepest at the back, up under the slab, falls away toward the front, and is thinned

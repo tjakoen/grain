@@ -217,3 +217,10 @@ test("a solid's strips are laid on by a matrix and not cut by a clip-path, and t
   expect(scene).toContain("const CHAIR_UNSEEN =");
   expect(scene.match(/unseen: CHAIR_UNSEEN\.(seat|back|bar)/g)?.length).toBe(3);
 });
+
+test("the room keeps its 160 ms behind the page before the camera moves", () => {
+  // Measured: a hold of 120 ms or less shows no blank plane, yet leaves every frame at rest a tenth
+  // to a fifth dearer, because the planes were not all painted at their resting size. 140 and up do not.
+  const entry = scene.slice(scene.indexOf("async function zoomOut()"), scene.indexOf("async function zoomIn()"));
+  expect(entry).toMatch(/await nextFrame\(\); await new Promise\(\(r\) => setTimeout\(r, 160\)\);/);
+});

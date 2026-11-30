@@ -755,6 +755,11 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     // browser style and lay out everything at once, so it comes after the planes have their first
     // pose: set before it, every plane was styled twice, once bare and once posed.
     page.scrollTop = y;
+    // The 160 ms is not only for the eye. Recorded in a visible window the room is whole however
+    // short this wait is, down to none. But below about 130 ms the planes are not all painted at
+    // their resting size before the camera goes to the screen, they are painted on the way instead,
+    // and every frame at rest afterwards costs a tenth to a fifth more, on the main thread and on
+    // the GPU alike. Nothing the page can read says when that paint is done, so it is a fixed time.
     if (still) await Promise.resolve(); else { await nextFrame(); await new Promise((r) => setTimeout(r, 160)); }
     if (listeners.signal.aborted) return false;
     root.removeAttribute("data-warm"); aim(); if (!still) await nextFrame();

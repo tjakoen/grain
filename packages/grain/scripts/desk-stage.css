@@ -87,9 +87,6 @@
 .desk-stage[data-warm] .desk-stage__page { z-index: 4; opacity: 0.999; }
 .desk-stage:not([data-view="flat"]) .desk-stage__page::-webkit-scrollbar { display: none; }
 .desk-stage[data-snap], .desk-stage[data-snap] * { transition: none !important; }
-.desk-stage[data-fade] > i, .desk-stage[data-fade] .desk-stage__page { transition: none; }
-.desk-stage[data-fade][data-view="out"]:not([data-native-fade]) > i { animation: desk-reveal 180ms ease-out; }
-@keyframes desk-reveal { from { opacity: 0; } }
 
 /* the page's own scrollbar is replaced by the stage's, so the document must not scroll under it.
    The document also carries the backdrop: the stage paints nothing of its own. */

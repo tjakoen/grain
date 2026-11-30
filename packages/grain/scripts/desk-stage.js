@@ -18,18 +18,27 @@
   const entry = new URL(document.currentScript.src);
   let scene;
   let pending;
+  // The click is answered in the same frame. The scene, its stylesheet and its paint are fetched
+  // only now, which on a first load can take a second or more, so the toggles and the document are
+  // marked busy for that wait and a consumer can show a pressed control. The mark goes when the
+  // camera starts to move, or when the entry fails.
+  const busy = (on) => {
+    html.toggleAttribute("data-desk-stage-loading", on);
+    for (const b of document.querySelectorAll("[data-desk-stage-toggle]")) { if (on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy"); }
+  };
+  root.addEventListener("grain:desk-stage", () => busy(false));
   const out = () => {
     if (!supported()) return Promise.resolve(false);
     if (scene) return scene.out();
     if (pending) return pending;
-    const requested = performance.now();
+    busy(true);
     pending = import(new URL("desk-stage-scene.js", entry)).then(async ({ prepare }) => {
-      scene = await prepare(root, media, entry, requested, () => { scene = undefined; });
+      scene = await prepare(root, media, entry, performance.now(), () => { scene = undefined; });
       return scene ? await scene.out() : false;
     }).catch((error) => {
       console.error("Desk view could not open", error);
       return false;
-    }).finally(() => { pending = undefined; });
+    }).finally(() => { pending = undefined; busy(false); });
     return pending;
   };
   const view = () => root.dataset.view || "flat";

@@ -528,11 +528,15 @@ async function readBooks(root) {
 }
 
 // ---- lifecycle -------------------------------------------------------------------------------
-export async function prepare(root, media, entry, requested, onDispose) {
+// The fourth argument is the time of the click. Nothing reads it now; it keeps its place so a cached
+// bootstrap from an earlier release still hands onDispose over in the fifth.
+export async function prepare(root, media, entry, _requested, onDispose) {
   const VIEW = { flat: "flat", in: "in", out: "out" };
-  // budget: how long readiness may take before the entry crossfades instead of moving the camera.
-  // A consumer can set it on the stage with data-desk-stage-budget.
-  const MS = { zoom: 1600, budget: Number(root.getAttribute("data-desk-stage-budget")) || 450 };
+  // There is no deadline on readiness. A first load on a slow connection takes as long as it takes,
+  // the bootstrap marks the toggle busy for that wait, and the camera then makes the same move it
+  // makes on a fast one. An entry that arrived late used to crossfade straight to the room, which
+  // read as a lag followed by a jump.
+  const MS = { zoom: 1600 };
   // orbit limits, in degrees, around the resting angle. Shallow on purpose: enough to see the
   // sides of the furniture and to move the chair across the screen, and small enough that one
   // draw order holds for every angle.
@@ -579,6 +583,11 @@ export async function prepare(root, media, entry, requested, onDispose) {
   // moves a layer without repainting it.
   const VARS = ["--ds-P", "--ds-ox", "--ds-oy", "--ds-zx", "--ds-zy"];
   const cam = { rx: 0, ry: 0, u: 0 };
+  // when the chair's planes follow the camera, in performance.now() time. CLEAR is a little under
+  // the delay before the chair fades in, so its pose is live before the first frame it can be seen
+  // in, and a little over the time it takes to fade out.
+  const front = { from: 0, until: Infinity }, CLEAR = { out: 440, in: 320 };
+  for (const n of scene) n.front = n.getAttribute("data-layer") === "front";
   let sized = "", skipped = 0;
   function syncGeometry() {
     const vw = innerWidth, vh = innerHeight;
@@ -612,7 +621,13 @@ export async function prepare(root, media, entry, requested, onDispose) {
     const u = root.hasAttribute("data-warm") ? 1 : cam.u, mix = (a, b, v = cam.u) => a + (b - a) * v;
     const lens = (v, rx, ry) => `translate3d(${px(mix(cam.in[0], cam.out[0], v))},${px(mix(cam.in[1], cam.out[1], v))},${px(mix(cam.in[2], cam.out[2], v))}) scale3d(${cam.s},${cam.s},${cam.s}) rotateX(${rx * v}deg) rotateY(${(REST.yaw + ry) * v}deg)`;
     const world = unzoom(`${lens(u, cam.rx, cam.ry)} ${T(-SCREEN.x, -SCREEN.y, -SCREEN.z)} `);
-    for (const n of scene) n.style.transform = world + n.at;
+    // The chair is clear while the camera is on the screen (desk-stage.css fades it in half a second
+    // into the way out, and out in the first quarter second of the way in). While it cannot be seen
+    // its planes are not written: they keep the resting pose they were painted in. Carried through
+    // the magnified start of the move they are half the planes in the room, each restyled and
+    // painted again at a new size every frame, and that was the cost of a cold entry.
+    const now = performance.now(), chair = u === 1 || (now >= front.from && now <= front.until);
+    for (const n of scene) if (chair || !n.front) n.style.transform = world + n.at;
     // The page is the glass: it takes the same camera as the monitor around it, turn included, so
     // it stays in the bezel. Its size is the viewport's on the screen and the glass's at rest, and
     // it is resized for real along the way, in the same frame as the camera, so there is no second
@@ -683,8 +698,6 @@ export async function prepare(root, media, entry, requested, onDispose) {
     if (busy || view() !== VIEW.flat || !media.matches) return false;
     busy = true;
     const y = window.scrollY;
-    const slow = performance.now() - requested > MS.budget && !reduced();   // readiness missed the entry budget: crossfade
-    root.toggleAttribute("data-fade", slow);
     root.setAttribute("data-snap", "");           // land on the in view without animating
     html.setAttribute("data-desk-stage-lock", "");
     setView(VIEW.in);
@@ -699,31 +712,20 @@ export async function prepare(root, media, entry, requested, onDispose) {
     // is already pulling back arrive late, and the room is seen half built.
     const still = reduced();
     cam.u = 0;
+    front.from = front.until = Infinity;          // the chair is painted at rest and held there
     root.setAttribute("data-warm", "");
     aim();
     if (still) await Promise.resolve(); else { await nextFrame(); await new Promise((r) => setTimeout(r, 160)); }
     if (listeners.signal.aborted) return false;
-    if (!slow) { root.removeAttribute("data-warm"); aim(); if (!still) await nextFrame(); }
+    root.removeAttribute("data-warm"); aim(); if (!still) await nextFrame();
     if (listeners.signal.aborted) return false;
-    const reveal = () => {
-      if (listeners.signal.aborted) return;
-      root.removeAttribute("data-warm");
-      setView(VIEW.out);
-      root.dispatchEvent(new CustomEvent("grain:desk-stage", { bubbles: true, detail: { view: VIEW.out } }));
-    };
     root.removeAttribute("data-snap");
-    if (slow && document.startViewTransition) {      // a late entry crossfades straight to the desk
-      root.setAttribute("data-native-fade", "");
-      await document.startViewTransition(() => { reveal(); return move(1, 0); }).finished.catch(() => {});
-      root.removeAttribute("data-native-fade");
-    } else {
-      reveal();
-      await move(1, slow || still ? 0 : MS.zoom);
-    }
-    root.removeAttribute("data-snap");
+    setView(VIEW.out);
+    front.from = performance.now() + CLEAR.out; front.until = Infinity;
+    root.dispatchEvent(new CustomEvent("grain:desk-stage", { bubbles: true, detail: { view: VIEW.out } }));
+    await move(1, still ? 0 : MS.zoom);
     if (listeners.signal.aborted) return false;
     busy = false;
-    root.removeAttribute("data-fade");
     root.setAttribute("data-idle", "");
     syncMotion();
     watchFrames();
@@ -734,9 +736,10 @@ export async function prepare(root, media, entry, requested, onDispose) {
     if (view() !== VIEW.out) return false;
     busy = true;
     cam.rx = cam.ry = 0;
-    for (const attr of ["data-fade", "data-idle"]) root.removeAttribute(attr);
+    root.removeAttribute("data-idle");
     // the orbit eases out as the camera goes in, since both are scaled by how far out it is
     setView(VIEW.in);
+    front.from = 0; front.until = performance.now() + CLEAR.in;
     await move(0, reduced() ? 0 : MS.zoom);
     if (!listeners.signal.aborted) dispose();
     return true;
@@ -751,7 +754,7 @@ export async function prepare(root, media, entry, requested, onDispose) {
     for (const n of scene) n.remove();
     scene = art = null;
     for (const prop of ["transform", "width", "height"]) page.style.removeProperty(prop);
-    for (const attr of ["data-snap", "data-fade", "data-warm", "data-native-fade", "data-still", "data-idle"]) root.removeAttribute(attr);
+    for (const attr of ["data-snap", "data-warm", "data-still", "data-idle"]) root.removeAttribute(attr);
     for (const name of VARS) root.style.removeProperty(name);
     setView(VIEW.flat);
     html.removeAttribute("data-desk-stage-lock");

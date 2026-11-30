@@ -84,7 +84,7 @@ test("the lamp is the only in-scene control and reuses grain's theme door when p
 test("the camera is written onto each plane, and the draw order is fixed", () => {
   // A custom property on the stage is inherited, so changing one repaints every plane and the whole
   // page. The camera is a transform on each plane instead, which moves a layer without repainting it.
-  expect(scene).toMatch(/for \(const n of scene\) n\.style\.transform = world \+ n\.at;/);
+  expect(scene).toMatch(/for \(const n of scene\) if \(chair \|\| !n\.front\) n\.style\.transform = world \+ n\.at;/);
   expect(scene).not.toMatch(/setProperty\("--ds-r[xy]"/);
   expect(css).not.toMatch(/--ds-cam|preserve-3d;/);
   // order is the append order, with the chair and the bezel's lip over the page
@@ -154,3 +154,26 @@ test("the md documents what the stage cannot do", () => {
   expect(md).toMatch(/## Where it is off/);
   expect(md).toMatch(/Not in the vocabulary yet/);
 });
+
+test("a first click is answered at once and a late entry still moves the camera", () => {
+  // busy is set before the import, in the same task as the click, and cleared on the first out event
+  expect(js).toMatch(/busy\(true\);\s*pending = import\(/);
+  expect(js).toMatch(/setAttribute\("aria-busy", "true"\)/);
+  expect(js).toMatch(/addEventListener\("grain:desk-stage", \(\) => busy\(false\)\)/);
+  expect(js).toMatch(/finally\(\(\) => \{ pending = undefined; busy\(false\); \}\)/);
+  // no readiness deadline and no crossfade: the only way to the room is the camera move
+  expect(scene).not.toMatch(/budget|data-fade|startViewTransition/);
+  expect(css).not.toMatch(/data-fade|desk-reveal/);
+  expect(scene).toMatch(/await move\(1, still \? 0 : MS\.zoom\)/);
+});
+
+test("the chair's planes are held at rest while the chair is clear", () => {
+  // the fade the hold is timed against: clear in the in view, back half a second into the way out
+  expect(css).toMatch(/i\[data-part="chair"\] \{ transition: opacity 0\.45s linear 0\.5s; \}/);
+  expect(css).toMatch(/\[data-view="in"\] > i\[data-part="chair"\] \{ opacity: 0; transition: opacity 0\.28s linear; \}/);
+  expect(scene).toMatch(/CLEAR = \{ out: 440, in: 320 \}/);
+  expect(scene).toMatch(/if \(chair \|\| !n\.front\) n\.style\.transform = world \+ n\.at/);
+  // at rest the whole room is written, the chair included
+  expect(scene).toMatch(/chair = u === 1 \|\|/);
+});
+

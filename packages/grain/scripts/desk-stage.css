@@ -248,9 +248,8 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 [data-m="caster-hood"] { background: linear-gradient(180deg, #b8aa98, #86786a); border-radius: 12px 12px 3px 3px; box-shadow: inset 0 0 0 1.5px rgb(98 78 62); }
 [data-m="books"] { background-image: url("../assets/desk-stage/day/books.webp"); }
 /* The chair stands between the camera and the screen. It is clear while the camera is on the
-   screen and returns once the camera has passed it. */
-.desk-stage > i[data-part="chair"] { transition: opacity 0.45s linear 0.5s; }
-.desk-stage[data-view="in"] > i[data-part="chair"] { opacity: 0; transition: opacity 0.28s linear; }
+   screen and returns once the camera has passed it. The script writes that fade with the camera,
+   so there is no opacity rule for it here. */
 
 /* ---- the lamp: the one control in the scene --------------------------------------------- */
 .desk-stage > i[data-part="lamp"] { pointer-events: auto; cursor: pointer; }

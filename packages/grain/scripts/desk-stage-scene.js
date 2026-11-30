@@ -558,6 +558,11 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   // decoded here so the first frame of the room is whole; the stylesheet names the same files
   let art = ART.map((name) => { const img = new Image(); img.src = new URL(name + ".webp", artBase); return img; });
   const config = { picture: root.getAttribute("data-desk-stage-picture") || "", books: readBooks(root) };
+  // The planes need no paint to be made, so they are made now, while the stylesheet and the paint
+  // are still on their way, and the wait for the network hides the work. They join the document
+  // only when the entry starts.
+  probeZoom(Math.max(innerHeight / FRAME.h, innerWidth / FRAME.maxW));
+  let scene = buildScene(config);
   try {
     await Promise.all([styleReady, ...art.map((img) => img.decode())]);
   } catch (error) {
@@ -568,9 +573,6 @@ export async function prepare(root, media, entry, _requested, onDispose) {
 
   let busy = false;
   const listeners = new AbortController();
-  probeZoom(Math.max(innerHeight / FRAME.h, innerWidth / FRAME.maxW));
-  let scene = buildScene(config);
-  root.append(...scene);
 
   // The room keeps the reference's proportions and is cropped from its centre. It is scaled to the
   // viewport's height, so a wider window sees more wall and never a stretched room. The monitor
@@ -586,8 +588,8 @@ export async function prepare(root, media, entry, _requested, onDispose) {
   // when the chair's planes follow the camera, in performance.now() time. CLEAR is a little under
   // the delay before the chair fades in, so its pose is live before the first frame it can be seen
   // in, and a little over the time it takes to fade out.
-  const front = { from: 0, until: Infinity }, CLEAR = { out: 440, in: 320 };
-  for (const n of scene) n.front = n.getAttribute("data-layer") === "front";
+  const front = { from: 0, until: Infinity, t0: 0, o: 0 }, CLEAR = { out: 440, in: 320 }, FADE = { wait: 500, out: 450, in: 280 };
+  for (const n of scene) if ((n.front = n.getAttribute("data-layer") === "front")) n.style.opacity = 0;
   let sized = "", skipped = 0;
   function syncGeometry() {
     const vw = innerWidth, vh = innerHeight;
@@ -628,6 +630,10 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     // painted again at a new size every frame, and that was the cost of a cold entry.
     const now = performance.now(), chair = u === 1 || (now >= front.from && now <= front.until);
     for (const n of scene) if (chair || !n.front) n.style.transform = world + n.at;
+    // The chair's fade is written here too, in the frame that already restyles its planes. As a
+    // CSS transition it was 215 animations for the browser to keep in step with those writes.
+    const o = cam.u === 1 ? 1 : front.until === Infinity ? Math.min(1, Math.max(0, (now - front.t0 - FADE.wait) / FADE.out)) : Math.max(0, 1 - (now - front.t0) / FADE.in);
+    if (o !== front.o) { front.o = o; for (const n of scene) if (n.front) n.style.opacity = o; }
     // The page is the glass: it takes the same camera as the monitor around it, turn included, so
     // it stays in the bezel. Its size is the viewport's on the screen and the glass's at rest, and
     // it is resized for real along the way, in the same frame as the camera, so there is no second
@@ -701,6 +707,9 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     root.setAttribute("data-snap", "");           // land on the in view without animating
     html.setAttribute("data-desk-stage-lock", "");
     setView(VIEW.in);
+    // The planes arrive after the view has changed, so they are styled and laid out once, as the
+    // staged room. Added while the page was flat they were laid out twice, once as part of the page.
+    root.append(...scene);
     page.inert = true;
     page.scrollTop = y;                           // the window's scroll becomes the page's own
     // Before anything moves, the room is laid out at rest behind the page, which still fills the
@@ -721,7 +730,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     if (listeners.signal.aborted) return false;
     root.removeAttribute("data-snap");
     setView(VIEW.out);
-    front.from = performance.now() + CLEAR.out; front.until = Infinity;
+    front.t0 = performance.now(); front.from = front.t0 + CLEAR.out; front.until = Infinity;
     root.dispatchEvent(new CustomEvent("grain:desk-stage", { bubbles: true, detail: { view: VIEW.out } }));
     await move(1, still ? 0 : MS.zoom);
     if (listeners.signal.aborted) return false;
@@ -739,7 +748,7 @@ export async function prepare(root, media, entry, _requested, onDispose) {
     root.removeAttribute("data-idle");
     // the orbit eases out as the camera goes in, since both are scaled by how far out it is
     setView(VIEW.in);
-    front.from = 0; front.until = performance.now() + CLEAR.in;
+    front.t0 = performance.now(); front.from = 0; front.until = front.t0 + CLEAR.in;
     await move(0, reduced() ? 0 : MS.zoom);
     if (!listeners.signal.aborted) dispose();
     return true;

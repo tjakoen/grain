@@ -130,7 +130,7 @@ test("the room is CSS 3D with real faces, and no renderer", () => {
   expect(scene).toMatch(/function cone\(/);           // the lamp's shade has real depth
   expect(scene).toMatch(/function tube\(/);           // round things are smooth cards, never facets
   expect(scene).toMatch(/"drawer-side"/);             // the drawer case has a side the camera can find
-  expect(css).toMatch(/\[data-view="in"\] > i\[data-part="chair"\] \{ opacity: 0;/);
+  expect(scene).toMatch(/if \(\(n\.front = n\.getAttribute\("data-layer"\) === "front"\)\) n\.style\.opacity = 0;/);
 });
 
 test("weak or old browsers never see the button", () => {
@@ -141,7 +141,16 @@ test("weak or old browsers never see the button", () => {
 
 test("the bootstrap only imports the scene on entry and never constructs the rig", () => {
   expect(js).toMatch(/const out = \(\) => \{[\s\S]*?import\(/);
-  expect(js).not.toMatch(/buildRig|createElement|pointermove|desk-stage\.css|assets\/desk-stage/);
+  expect(js).not.toMatch(/buildRig|pointermove/);
+  // the stylesheet and the paint are named in one place, the hints, and those are made only inside
+  // out(), after the click is marked busy: nothing of the scene is asked for before the click
+  expect(js.match(/fetchAhead\(\)/g)).toHaveLength(1);
+  expect(js).toMatch(/busy\(true\);\s*const hints = fetchAhead\(\);\s*pending = import\(/);
+  expect(js.match(/desk-stage\.css|assets\/desk-stage/g)).toHaveLength(2);
+  expect(js).toMatch(/for \(const link of hints\) link\.remove\(\)/);
+  // the hints name exactly the paint the scene decodes
+  const list = (src: string, name: string) => JSON.parse(src.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))![1]);
+  expect(list(js, "PAINT")).toEqual(list(scene, "ART"));
   expect(scene).toMatch(/await Promise\.all\(\[styleReady, \.\.\.art\.map\(\(img\) => img\.decode\(\)\)\]\)/);
   expect(scene).toMatch(/listeners\.abort\(\)/);
   expect(scene).toMatch(/css\.remove\(\)/);
@@ -157,23 +166,32 @@ test("the md documents what the stage cannot do", () => {
 
 test("a first click is answered at once and a late entry still moves the camera", () => {
   // busy is set before the import, in the same task as the click, and cleared on the first out event
-  expect(js).toMatch(/busy\(true\);\s*pending = import\(/);
+  expect(js).toMatch(/busy\(true\);[\s\S]{0,60}pending = import\(/);
   expect(js).toMatch(/setAttribute\("aria-busy", "true"\)/);
   expect(js).toMatch(/addEventListener\("grain:desk-stage", \(\) => busy\(false\)\)/);
-  expect(js).toMatch(/finally\(\(\) => \{ pending = undefined; busy\(false\); \}\)/);
+  expect(js).toMatch(/finally\(\(\) => \{ pending = undefined; busy\(false\);/);
   // no readiness deadline and no crossfade: the only way to the room is the camera move
   expect(scene).not.toMatch(/budget|data-fade|startViewTransition/);
   expect(css).not.toMatch(/data-fade|desk-reveal/);
   expect(scene).toMatch(/await move\(1, still \? 0 : MS\.zoom\)/);
 });
 
-test("the chair's planes are held at rest while the chair is clear", () => {
-  // the fade the hold is timed against: clear in the in view, back half a second into the way out
-  expect(css).toMatch(/i\[data-part="chair"\] \{ transition: opacity 0\.45s linear 0\.5s; \}/);
-  expect(css).toMatch(/\[data-view="in"\] > i\[data-part="chair"\] \{ opacity: 0; transition: opacity 0\.28s linear; \}/);
+test("the chair's planes are held at rest while the chair is clear, and its fade is written with the camera", () => {
+  // The fade is the camera loop's, not a CSS transition: 215 transitions running beside a
+  // transform written every frame were the late frames of the entry.
+  expect(css).not.toMatch(/data-part="chair"\][^{]*\{[^}]*transition/);
+  expect(scene).toMatch(/FADE = \{ wait: 500, out: 450, in: 280 \}/);
   expect(scene).toMatch(/CLEAR = \{ out: 440, in: 320 \}/);
+  expect(scene).toMatch(/if \(n\.front\) n\.style\.opacity = o/);
   expect(scene).toMatch(/if \(chair \|\| !n\.front\) n\.style\.transform = world \+ n\.at/);
-  // at rest the whole room is written, the chair included
+  // at rest the whole room is written and the chair is solid
   expect(scene).toMatch(/chair = u === 1 \|\|/);
+  expect(scene).toMatch(/const o = cam\.u === 1 \? 1 :/);
+});
+
+test("the planes are built during the wait and join the document once, as the staged room", () => {
+  expect(scene.indexOf("let scene = buildScene(config);")).toBeLessThan(scene.indexOf("await Promise.all([styleReady"));
+  expect(scene).toMatch(/setView\(VIEW\.in\);[\s\S]{0,260}root\.append\(\.\.\.scene\);\s*page\.inert = true;\s*page\.scrollTop = y;/);
+  expect(scene.match(/root\.append\(\.\.\.scene\)/g)).toHaveLength(1);
 });
 

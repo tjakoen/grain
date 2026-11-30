@@ -27,18 +27,29 @@
     for (const b of document.querySelectorAll("[data-desk-stage-toggle]")) { if (on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy"); }
   };
   root.addEventListener("grain:desk-stage", () => busy(false));
+  // What the scene will ask for, asked for here, on the click and not before it. The scene script
+  // names its own stylesheet and paint, but only once it has arrived, which put a second round trip
+  // behind the first. Preloaded beside the import, all of it travels at once, and the scene's own
+  // requests are answered from these. The list is the scene's ART; a guard keeps the two the same.
+  const PAINT = ["oak", "oak-v", "oak-side", "oak-side-v", "oak-dark", "oak-lit", "oak-lit-v", "desk-top", "floor", "doors", "monitor", "neck",
+    "rug", "slab-front", "slab-side", "drawer-front", "drawer-side", "picture", "plant", "books", "fabric"];
+  const fetchAhead = () => {
+    const hint = (as, href) => { const link = document.createElement("link"); link.rel = "preload"; link.as = as; link.href = new URL(href, entry); document.head.append(link); return link; };
+    return [hint("style", "desk-stage.css"), ...PAINT.map((name) => hint("image", `../assets/desk-stage/day/${name}.webp`))];
+  };
   const out = () => {
     if (!supported()) return Promise.resolve(false);
     if (scene) return scene.out();
     if (pending) return pending;
     busy(true);
+    const hints = fetchAhead();
     pending = import(new URL("desk-stage-scene.js", entry)).then(async ({ prepare }) => {
       scene = await prepare(root, media, entry, performance.now(), () => { scene = undefined; });
       return scene ? await scene.out() : false;
     }).catch((error) => {
       console.error("Desk view could not open", error);
       return false;
-    }).finally(() => { pending = undefined; busy(false); });
+    }).finally(() => { pending = undefined; busy(false); for (const link of hints) link.remove(); });
     return pending;
   };
   const view = () => root.dataset.view || "flat";

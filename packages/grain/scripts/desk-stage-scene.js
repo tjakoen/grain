@@ -282,17 +282,23 @@ const SPRAYS = [[850, 700], [900, 430], [1330, 290], [1510, 600], [1080, 560], [
 // the string of lights along the wall, unlit by day: a wire in four swags and a bulb every hand's width
 function lights() {
   const pegs = [[6, 150], [10, 34], [330, 16], [720, 6], [1080, 24], [1394, 10]];
-  let wire = `M${pegs[0][0]} ${pegs[0][1]}`, bulbs = "";
+  let wire = `M${pegs[0][0]} ${pegs[0][1]}`, bulbs = "", lit = "";
   for (let i = 0; i < pegs.length - 1; i++) {
     const [x0, y0] = pegs[i], [x1, y1] = pegs[i + 1], sag = i === 0 ? 0 : 92, cx = (x0 + x1) / 2 + (i === 0 ? 14 : 0), cy = (y0 + y1) / 2 + sag * 2;
     wire += `Q${cx} ${cy} ${x1} ${y1}`;
     for (let t = i === 0 ? 0.3 : 0.12; t < 0.95; t += i === 0 ? 0.36 : 0.19) {
       const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1;
       bulbs += `<rect x='${(x - 2.6).toFixed(1)}' y='${(y + 1).toFixed(1)}' width='5.2' height='5' rx='1' fill='#8a7f72'/><ellipse cx='${x.toFixed(1)}' cy='${(y + 13).toFixed(1)}' rx='5.6' ry='7.6' fill='#f3ead9' stroke='#4a3222' stroke-opacity='.55' stroke-width='1.1'/><path d='M${(x - 2).toFixed(1)} ${(y + 10).toFixed(1)}q-1.6 3 0 6' fill='none' stroke='#fff' stroke-opacity='.8' stroke-width='1'/>`;
+      lit += `<circle cx='${x.toFixed(1)}' cy='${(y + 13).toFixed(1)}' r='27' fill='url(#g)'/><ellipse cx='${x.toFixed(1)}' cy='${(y + 13).toFixed(1)}' rx='5.2' ry='7.2' fill='#fff3cc' stroke='#ffb24a' stroke-width='1.5'/>`;
     }
   }
-  return svg(1400, 240, `<path d='${wire}' fill='none' stroke='#6a5c50' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round'/>${pegs.slice(1).map(([x, y]) => `<circle cx='${x}' cy='${y}' r='3.2' fill='#6a5c50'/>`).join("")}${bulbs}`);
+  // unlit, as the day room shows it, and lit: a warm core on each bulb and a small halo round it
+  return [svg(1400, 240, `<path d='${wire}' fill='none' stroke='#6a5c50' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round'/>${pegs.slice(1).map(([x, y]) => `<circle cx='${x}' cy='${y}' r='3.2' fill='#6a5c50'/>`).join("")}${bulbs}`),
+    svg(1400, 240, `<radialGradient id='g'><stop offset='0' stop-color='#ffd088' stop-opacity='.75'/><stop offset='.4' stop-color='#ffb860' stop-opacity='.26'/><stop offset='1' stop-color='#ffb860' stop-opacity='0'/></radialGradient>${lit}`)];
 }
+
+// a piece only night shows, and a piece only day shows (see the night section, below)
+const NIGHT = { "data-night": "" }, DAY = { "data-day": "" };
 
 // ---- the room ------------------------------------------------------------------------------
 const WIN = { x0: -215, x1: 455, y0: -660, y1: 124, deep: 34 };
@@ -323,8 +329,8 @@ function buildRoom(config) {
   // the desk shades the wall behind it: deepest up under the slab, thinning toward the floor and at both ends
   soft(4, "desk-wall", DESK.x1 - DESK.x0 + 120, FLOOR - DESK.top + 40, facing.front(DESK.x0 - 60, DESK.top - 40, WALL));
   soft(4, "pool-soft", 520, 900, facing.front(-1930, -230, WALL));
-  plane("", 1400, 240, facing.front(-1836, -640, WALL), `background-image:${lights()}`);
-  soft(4, "mon-cast", SCREEN.w + 240, SCREEN.h + 250, facing.front(SCREEN.x - SCREEN.w / 2 - 210, SCREEN.y - SCREEN.h / 2 - 70, WALL));
+  plane("", 1400, 240, facing.front(-1836, -640, WALL), `background-image:${lights()[0]}`);
+  soft(4, "mon-cast", SCREEN.w + 240, SCREEN.h + 250, facing.front(SCREEN.x - SCREEN.w / 2 - 210, SCREEN.y - SCREEN.h / 2 - 70, WALL), "", DAY);
   soft(4, "pic-shadow", 190, 230, facing.front(-1392, -306, WALL));
   if (config.picture) {      // the consumer's own image, in a frame built to match
     plane("pic-frame", 139, 188, facing.front(-1356, -299, WALL));
@@ -351,7 +357,7 @@ function buildRoom(config) {
     ["oak-lit", WIN.x0, WIN.y0, hw, rail], ["oak-lit", WIN.x0, WIN.y1 - rail, hw, rail], ["oak-lit-v", WIN.x0, WIN.y0, rail, hh], ["oak-lit-v", WIN.x1 - rail, WIN.y0, rail, hh]]) plane(m, fw, fh, facing.front(fx, fy, fz), "", { "data-ink": "soft" });
   box(WIN.x0 - 22, WIN.y1, WALL - WIN.deep, hw + 44, 22, WIN.deep + 30, { t: ["oak-lit", "", { "data-ink": "soft" }], f: ["oak-lit", "", { "data-ink": "" }] });
   sprig(WIN.x0 + 360, WIN.y1, WALL - 16, 0.9);
-  soft(5, "bloom", hw + 420, hh + 420, facing.front(WIN.x0 - 210, WIN.y0 - 210, WALL + 6));     // daylight spilling past the frame
+  soft(5, "bloom", hw + 420, hh + 420, facing.front(WIN.x0 - 210, WIN.y0 - 210, WALL + 6), "", DAY);     // daylight spilling past the frame
   plane("curtain", 178, 1010, facing.front(-400, -702, WALL + 20));
   plane("rod", 1000, 14, facing.front(-412, -712, WALL + 22));
   // the wall cabinet: the desk's own oak, two doors and their pulls
@@ -583,9 +589,9 @@ function buildDog() {
 // light is drawn after the map, so the map cannot dim it. A piece marked data-night is clear by
 // day and a piece marked data-day is clear by night; the script writes both (see shade, below).
 // The chair is not under the map, because it is drawn over the page: it carries its own night colours.
-const NIGHT = { "data-night": "" };
 function buildNight() {
   soft(8, "night", RIGHT - LEFT + 3200, FLOOR - CEIL + 2400, facing.front(LEFT - 1600, CEIL - 800, -300), "", NIGHT);
+  plane("", 1400, 240, facing.front(-1836, -640, WALL + 2), `background-image:${lights()[1]}`, NIGHT);      // the string, lit
   soft(5, "glow", 700, 700, facing.camera(-85 - 350, DESK.top - 570, -296), "", NIGHT);      // the lamp's own light, round its shade
 }
 

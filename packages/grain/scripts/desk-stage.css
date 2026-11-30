@@ -293,7 +293,7 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
 
 /* ---- the lamp: the one control in the scene --------------------------------------------- */
 .desk-stage > i[data-part="lamp"] { pointer-events: auto; cursor: pointer; }
-[data-m="glow"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(255 214 150 / 0.75), transparent); opacity: 0; }   /* a night piece: the script writes its opacity */
+[data-m="glow"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(255 204 128 / 0.8), rgb(255 190 110 / 0.5) 20%, rgb(255 200 140 / 0.2) 48%, transparent); opacity: 0; }   /* a night piece: the script writes its opacity */
 
 /* ---- life, only at rest: steam, a sleeping cat, leaves outside ------------------------- */
 .desk-stage[data-live]:not([data-still]) .desk-stage__steam b { animation: desk-steam 4.5s linear infinite; }
@@ -365,7 +365,22 @@ html[data-desk-stage-lock], html[data-desk-stage-lock] body { background: #d4bda
    map multiplies the day room under it; it blends only while it shows, so the day room pays nothing
    for it. No plane carries a filter. */
 html[data-desk-stage-lock][data-desk-stage-night], html[data-desk-stage-lock][data-desk-stage-night] body { background: #4b4660 !important; }
-[data-m="night"] { opacity: 0; background: #6c68a4; }
+/* The map, in percent of its own box. The lamp stands at 50% 51%, the string runs from 26% to 45%
+   across at 39% down, the glass is at 40% 48% and the window at 52% 45%. Top to bottom: the lamp's
+   pool, its wider warmth, the string's band and its drop, the screen's cool glow, then the dusk,
+   deeper toward the ceiling and the left wall. */
+[data-m="night"] {
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 5.4% 7.6% at 50.1% 51.6%, rgb(255 244 222), rgb(255 226 178 / 0.72) 42%, transparent),
+    radial-gradient(ellipse 12% 15% at 50.1% 52.4%, rgb(255 206 150 / 0.42), transparent),
+    radial-gradient(ellipse 11.5% 4.2% at 35.6% 39.4%, rgb(255 204 150 / 0.4), transparent),
+    radial-gradient(ellipse 2% 4.4% at 26.4% 39.8%, rgb(255 204 150 / 0.34), transparent),
+    radial-gradient(ellipse 6.4% 7.4% at 40.1% 48.6%, rgb(206 214 255 / 0.3), transparent),
+    linear-gradient(180deg, rgb(58 54 104 / 0.42) 22%, transparent 50%),
+    linear-gradient(90deg, rgb(58 54 104 / 0.34) 20%, transparent 33%),
+    #6c68a4;
+}
 [data-m="night"][data-on] { mix-blend-mode: multiply; }
 
 html:not([data-desk-stage-support="on"]) [data-desk-stage-toggle] { display: none; }

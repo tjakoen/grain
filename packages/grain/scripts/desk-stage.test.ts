@@ -315,7 +315,7 @@ test("the dachshund is one card in the back layer, and it moves only while the r
   // desk's right end, which stands nearer the camera, is drawn over it
   expect(scene).toMatch(/buildRoom\(config\); buildShelf\(config\); buildDog\(\); buildDesk\(\); buildDeskTop\(\); buildNight\(\);\s*const back = planes;/);
   // one soft shadow and one card; the bed, the dog's parts and the rim are children of the card
-  const build = scene.slice(scene.indexOf("function buildDog()"), scene.indexOf("function buildScene("));
+  const build = scene.slice(scene.indexOf("function buildDog()"), scene.indexOf("// ---- night"));
   expect(build.match(/\b(?:plane|soft)\(/g)).toHaveLength(2);
   expect(build).toMatch(/soft\(4, "dog-shade"/);
   expect(build).toMatch(/"data-part": "dog"/);

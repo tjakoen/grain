@@ -48,6 +48,26 @@ test("the page is inert while staged and its scroll position is carried both way
   expect(css).toMatch(/overflow-anchor: none/);   // else the browser nudges scrollTop and the round trip drifts
 });
 
+test("Safari keeps the lens and a nested pane's scroll through the stage", () => {
+  // WebKit drops a parent's perspective when the night light map blends with the room, so the
+  // stage carries no perspective rule and every plane and the page write the lens themselves.
+  const staged = css.match(/\.desk-stage:not\(\[data-view="flat"\]\) \{([\s\S]*?)\n\}/);
+  expect(staged).not.toBeNull();
+  expect(staged![1]).not.toMatch(/perspective:/);
+  expect(scene).toMatch(/const perspective = `perspective\(\$\{px\(cam\.P\)\}\)`/);
+  expect(scene).toMatch(/`\$\{perspective\} \$\{lens\(u, cam\.rx, cam\.ry\)\}/);
+  expect(scene).toMatch(/`\$\{perspective\} \$\{lens\(cam\.u, cam\.rx, cam\.ry\)\}/);
+
+  // WebKit also resets a pane when the page stops being display: contents and becomes the
+  // stage's box. The scrolled panes are read before the box is made and put back once it exists,
+  // on the way out and on the way back; scrollTo, because WebKit drops a scrollTop written in
+  // that relayout frame.
+  expect(scene).toMatch(/panes = scrolledPanes\(\)/);
+  expect(scene.match(/restorePanes\(panes\)/g) ?? []).toHaveLength(2);
+  expect(scene).toMatch(/scrollTop \|\| el\.scrollLeft/);
+  expect(scene).toMatch(/scrollTo\(\{ top, left, behavior: "instant" \}\)/);
+});
+
 test("phones refuse: gated on the --bp-phone token, toggles hidden, a staged page is returned to flat", () => {
   expect(js).toMatch(/--bp-phone/);
   expect(js).toMatch(/data-desk-stage-support", supported\(\) \? "on" : "off"/);

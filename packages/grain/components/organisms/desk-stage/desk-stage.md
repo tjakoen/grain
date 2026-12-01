@@ -56,6 +56,10 @@ The viewport must exceed the Grain phone breakpoint. Crossing the breakpoint whi
 
 There is one stage per page. Consumers should check their own fixed-position elements and scrollbars in the in view. Mid-zoom text can soften while the compositor scales the live page. The chair stands between the camera and the screen, so its faces fade out while the camera is on the screen and return once it has passed. The stage element must stay free of background, overflow, opacity and filter while staged, because any of them would flatten the shared 3D context. Reduced motion swaps the views in one step.
 
+Safari drops a parent's perspective when the night light map blends with the room, so the stage carries no perspective rule: each plane and the page write the lens into their own transform.
+
+Safari also resets a nested scroll pane to its top when the page stops being display: contents and becomes the stage's box, which is the move that stages the room. The scene reads every pane that is scrolled before the box is made and puts it back once the box exists, on the way out and on the way back, with scrollTo rather than the scrollTop setter, which WebKit drops in that relayout frame. Chrome and Firefox keep the offset by themselves and the restore writes the value they already hold.
+
 ## Not in the vocabulary yet
 
 The stage and lamp are view controls. The public browser API under window.grain.deskStage provides out, in, toggle, view and supported. The stage emits grain:desk-stage when it reaches out or flat. From the click until the camera starts to move, every toggle carries aria-busy set to true and the html element carries data-desk-stage-loading. The scene is fetched only on that click, with its stylesheet and paint asked for beside the script and not after it, so on a first load the wait can pass a second, and the consumer styles the busy toggle so the click is seen to have landed. However long the wait, the entry ends in the camera move.

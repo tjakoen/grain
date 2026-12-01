@@ -48,7 +48,6 @@
 /* ---- staged: one perspective for the room and the live page ---------------------------- */
 .desk-stage:not([data-view="flat"]) {
   position: fixed; inset: 0; z-index: 1;
-  perspective: var(--ds-P); perspective-origin: var(--ds-ox) var(--ds-oy);
   overflow: hidden;
   /* Every plane and the page carry the whole camera in their own transform, written by the
      script, and are drawn in the order they are appended. Nothing here asks the browser to sort

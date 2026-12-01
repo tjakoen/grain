@@ -1,7 +1,7 @@
 {
   "name": "@tjakoen/grain",
-  "version": "0.1.45",
-  "description": "GRAIN — an AI-interaction design system where every surface is operable by both a human and an AI through one shared vocabulary.",
+  "version": "0.1.46",
+  "description": "GRAIN \u2014 an AI-interaction design system where every surface is operable by both a human and an AI through one shared vocabulary.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Tjakoen Stolk <tjakoen.s@gmail.com> (https://tjakoen.github.io)",

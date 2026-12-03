@@ -21,7 +21,7 @@ import type { DiagramRenderer } from "./prepare.ts";
  * sentinel map below changes: committed SVGs carry the substitution that produced them, so
  * a changed map has to invalidate them.
  */
-export const MERMAID_VERSION_TAG = "mermaid-11-sentinels-1";
+export const MERMAID_VERSION_TAG = "mermaid-11-sentinels-2";
 
 // The sentinel palette. Values are deliberately near-black and otherwise meaningless: they
 // exist only to be found and replaced. Each maps a mermaid themeVariable to the GRAIN token
@@ -121,7 +121,9 @@ const diagramId = (source: string): string =>
  * the browser download — the failure is logged ONCE and every later call returns null
  * immediately. Pages still serve, with code blocks where the diagrams would be.
  */
-export function createMermaidRenderer(): DiagramRenderer & { close(): Promise<void> } {
+export function createMermaidRenderer(
+  opts: { fontFile?: string } = {},
+): DiagramRenderer & { close(): Promise<void> } {
   type Page = { evaluate: (fn: string) => Promise<unknown> };
   type Browser = { close(): Promise<void> };
 
@@ -140,6 +142,19 @@ export function createMermaidRenderer(): DiagramRenderer & { close(): Promise<vo
       browser = launched as unknown as Browser;
       const page = await launched.newPage();
       await page.setContent("<!DOCTYPE html><html><body></body></html>");
+      // Mermaid sizes every box by measuring its text, and it measures in the placeholder font. An unknown
+      // family falls back to the browser default, which is narrower than the face the page draws the label in,
+      // so a label that fit when measured wraps and spills out of its box on the page. Declaring the real face
+      // under the placeholder's own name makes the measurement and the page agree.
+      if (opts.fontFile) {
+        const { readFile } = await import("node:fs/promises");
+        const b64 = (await readFile(opts.fontFile)).toString("base64");
+        const mime = opts.fontFile.endsWith(".woff2") ? "font/woff2" : "font/woff";
+        await page.evaluate(`(async () => {
+          const f = new FontFace(${JSON.stringify(FONT_SENTINEL)}, "url(data:${mime};base64,${b64})");
+          document.fonts.add(await f.load());
+        })()`);
+      }
       await page.addScriptTag({ path: mermaidPath });          // UMD build → window.mermaid
       await page.evaluate(
         ([vars]: [Record<string, string>]) => {

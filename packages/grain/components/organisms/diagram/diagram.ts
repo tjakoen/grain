@@ -15,6 +15,8 @@
 // line weight, dashes and words, never by a new hue. Every node and edge carries data-node or
 // data-edge, and an edge names its two ends in data-ends, which is all the tracing script reads.
 
+import { routeEdges, routeMidpoint } from "./diagram-route.ts";
+
 // ── geometry ───────────────────────────────────────────────────────────────────────────────────
 
 export interface Box { id: string; x: number; y: number; w: number; h: number }
@@ -220,10 +222,15 @@ export function boundary(b: Box, label: string, titleText = label): string {
   return `<g class="dg-boundary" data-node="${esc(b.id)}"><title>${esc(titleText)}</title><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14"/>${tag(b.x + 14, b.y + 20, label, "start")}</g>`;
 }
 
-/** A straight connector with an arrow, plus a wide invisible stroke so it is easy to hover. */
-export function arrow(p1: Point, p2: Point): string {
-  const d = `M${p1[0]},${p1[1]} L${p2[0]},${p2[1]}`;
+/** A connector through the given points with an arrow at its end, plus a wide invisible stroke to hover. */
+export function arrowRoute(points: Point[]): string {
+  const d = points.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ");
   return `<path class="dg-line" d="${d}" marker-end="url(#dg-arrow)"/><path class="dg-hit" d="${d}"/>`;
+}
+
+/** A straight connector with an arrow. The ERD still draws its relations this way. */
+export function arrow(p1: Point, p2: Point): string {
+  return arrowRoute([p1, p2]);
 }
 
 // ── renderer: ERD ──────────────────────────────────────────────────────────────────────────────
@@ -402,18 +409,15 @@ export function dfdDiagram(input: DfdInput): string {
     const shape = n.kind === "process" ? ganeSarson.process(b, n.label, `P${i}`) : n.kind === "store" ? ganeSarson.store(b, n.label, `D${i}`) : ganeSarson.external(b, n.label);
     return wrap({ cls: `dg-node dg-dfd-${n.kind}${n.id === input.selected ? " is-selected" : ""}`, node: n.id, href: n.href, title: n.title ?? `${n.label} (${n.kind})` }, shape);
   }).join("");
-  // Two flows between the same pair are spread apart so their labels do not sit on each other.
-  const pairCount = new Map<string, number>();
-  const flows = input.flows.filter((f) => boxes.has(f.from) && boxes.has(f.to)).map((f) => {
-    const a = boxes.get(f.from)!, b = boxes.get(f.to)!;
-    const key = [f.from, f.to].sort().join("|");
-    const n = pairCount.get(key) ?? 0; pairCount.set(key, n + 1);
-    const off = n * 16;
-    const [ax, ay] = centre(a), [bx, by] = centre(b);
-    const [x1, y1] = edgePoint(a, bx, by + off), [x2, y2] = edgePoint(b, ax, ay + off);
-    labels.place((x1 + x2) / 2, (y1 + y2) / 2 + off, f.label ?? f.id);
+  // Every flow leaves and enters a box at a port of its own and runs in right angles.
+  const live = input.flows.filter((f) => boxes.has(f.from) && boxes.has(f.to));
+  const routes = routeEdges(live.map((f) => ({ id: f.id, from: boxes.get(f.from)!, to: boxes.get(f.to)! })));
+  const flows = live.map((f) => {
+    const pts = routes.get(f.id)!.points;
+    const [mx, my] = routeMidpoint(pts);
+    labels.place(mx, my, f.label ?? f.id);
     const cls = `dg-edge${f.emphasis ? " dg-emphasis" : ""}${f.id === input.selected ? " is-selected" : ""}`;
-    return wrap({ cls, edge: f.id, ends: [f.from, f.to], href: f.href, title: f.title ?? f.label ?? f.id }, arrow([x1, y1 + off], [x2, y2 + off]));
+    return wrap({ cls, edge: f.id, ends: [f.from, f.to], href: f.href, title: f.title ?? f.label ?? f.id }, arrowRoute(pts));
   }).join("");
   return diagramFrame({ kind: "dfd", width: W, height: H + PAD, label: input.label ?? `Data flow diagram with ${input.flows.length} flows` },
     `<g class="dg-regions">${regions.join("")}</g><g class="dg-edges">${flows}</g><g class="dg-nodes">${nodes}</g>${labels.svg()}`);
@@ -473,14 +477,17 @@ export function layeredDiagram(input: LayeredInput): string {
     }
   }
   labels.avoid(...boxes.values());
-  const edgeEls = input.edges.filter((x) => boxes.has(x.from) && boxes.has(x.to)).map((x) => {
-    const a = boxes.get(x.from)!, b = boxes.get(x.to)!;
-    const [ax, ay] = centre(a), [bx, by] = centre(b);
-    const sa = byId.get(x.from)!.kind === "decision" ? "diamond" : "rect", sb = byId.get(x.to)!.kind === "decision" ? "diamond" : "rect";
-    const p1 = edgePoint(a, bx, by, sa), p2 = edgePoint(b, ax, ay, sb);
-    labels.place((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, x.label ?? "");
-    const id = x.id ?? `${x.from}-${x.to}`;
-    return wrap({ cls: "dg-edge", edge: id, ends: [x.from, x.to], href: x.href, title: x.title ?? x.label ?? id }, arrow(p1, p2));
+  const liveEdges = input.edges.filter((x) => boxes.has(x.from) && boxes.has(x.to));
+  const idOf = (x: LayeredEdgeIn) => x.id ?? `${x.from}-${x.to}`;
+  const routes = routeEdges(liveEdges.map((x) => ({
+    id: idOf(x), from: boxes.get(x.from)!, to: boxes.get(x.to)!,
+    fromDiamond: byId.get(x.from)!.kind === "decision", toDiamond: byId.get(x.to)!.kind === "decision",
+  })));
+  const edgeEls = liveEdges.map((x) => {
+    const id = idOf(x), pts = routes.get(id)!.points;
+    const [mx, my] = routeMidpoint(pts);
+    labels.place(mx, my, x.label ?? "");
+    return wrap({ cls: "dg-edge", edge: id, ends: [x.from, x.to], href: x.href, title: x.title ?? x.label ?? id }, arrowRoute(pts));
   }).join("");
   const nodeEls = input.nodes.map((n) => {
     const b = boxes.get(n.id)!;

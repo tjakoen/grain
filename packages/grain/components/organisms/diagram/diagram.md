@@ -10,7 +10,7 @@ dashes and words: a heavy outline marks the system in scope or a flow's end, a d
 marks something outside the scope, and an emphasised flow says why in its title.
 
 diagram.ts has three layers, and a consumer can stop at any of them. The geometry (textWidth,
-edgePoint, layers, orderByConnection, LabelPlacer) places things. The notation shapes (crowsFoot,
+edgePoint, layers, orderByConnection, routeEdges, LabelPlacer) places things. The notation shapes (crowsFoot,
 ganeSarson, c4, flowchart, boundary, arrow) each return one symbol. The renderers (erdDiagram,
 dfdDiagram, layeredDiagram) take plain data and return a whole diagram inside diagramFrame. A page
 that shows a diagram includes DIAGRAM_SCRIPT once.
@@ -30,9 +30,14 @@ curves and shapes it cannot read, so it can miss a defect but should not invent 
 The rules and the budget come from drawio-design by Mitchell Stares, a port of diagram-design by
 Cathryn Lavery. Both are MIT licensed.
 
-Today the DFD and the layered flows draw each edge as one straight line from box edge to box edge, so the
-checker counts slanted edges in them. The test pins a ceiling on that count for the Avero DFD. Routing
-the edges with right angles lowers the ceiling, and nothing may raise it.
+The DFD and the layered flows route their edges through diagram-route.ts. Each edge picks a side of its
+two boxes, takes a port of its own along that side, and runs in right angles between them. Boxes that
+overlap on an axis get one straight line. Two edges that would land on one point are spread along the
+side, and two parallel runs keep 12 pixels apart. The ports on a decision diamond stay on its four
+vertices, so two edges to one side of a diamond still meet there, and the checker will say so. The ERD
+still draws each relation as one line and has only been checked on a small fixture.
+
+The tests pin the Avero DFD at no slanted flow and no other defect, so a regression shows up as a number.
 
 ## A small flow
 ```html

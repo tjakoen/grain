@@ -88,9 +88,9 @@ describe("the shipped renderers, measured", () => {
     expect(checkDiagram(flow).filter((f) => f.severity === "fail")).toEqual([]);
   });
 
-  // The Avero case from diagram.test.ts. Four of its five flows are straight lines from box centre to
-  // box edge, so they run on a slant. The ceiling below is today's count. Routing the flows with right
-  // angles lowers it, and lowering it here is how that work proves itself. It must never rise.
+  // The Avero case from diagram.test.ts. Its flows were straight lines from box centre to box edge, and
+  // four of the five ran on a slant. They are routed with right angles now, so the ceiling is zero and
+  // any slanted flow is a regression.
   const avero = {
     nodes: [
       { id: "visitor", kind: "external", label: "Website visitor" },
@@ -110,12 +110,33 @@ describe("the shipped renderers, measured", () => {
       { id: "f5", from: "client", to: "portal" },
     ],
   } as Parameters<typeof dfdDiagram>[0];
-  const DIAGONAL_CEILING = 4;
+  const DIAGONAL_CEILING = 0;
 
-  test("the Avero DFD has no more slanted flows than the ceiling, and nothing else wrong", () => {
+  test("the Avero DFD has no slanted flow and no other defect", () => {
     const found = checkDiagram(dfdDiagram(avero));
     expect(found.filter((f) => f.rule === "diagonal").length).toBeLessThanOrEqual(DIAGONAL_CEILING);
-    expect(found.filter((f) => f.rule !== "diagonal")).toEqual([]);
+    expect(found).toEqual([]);
+  });
+
+  test("a layered fan-out through a decision has no slanted edge and no shared port on a rectangle", () => {
+    const svg = layeredDiagram({
+      kind: "flowchart", label: "A branch",
+      nodes: [
+        { id: "s", kind: "start", label: "Open the link" },
+        { id: "d", kind: "decision", label: "Signed in?" },
+        { id: "a", kind: "action", label: "Show the page" },
+        { id: "b", kind: "action", label: "Ask for a sign in" },
+        { id: "c", kind: "action", label: "Show an error" },
+        { id: "e", kind: "end", label: "Done" },
+      ],
+      edges: [
+        { from: "s", to: "d" }, { from: "d", to: "a", label: "yes" }, { from: "d", to: "b", label: "no" },
+        { from: "d", to: "c", label: "broken" }, { from: "a", to: "e" }, { from: "b", to: "e" }, { from: "c", to: "e" },
+      ],
+    });
+    const found = checkDiagram(svg);
+    expect(found.filter((f) => f.rule === "diagonal")).toEqual([]);
+    expect(found.filter((f) => f.rule === "node-overlap" || f.rule === "label-over-box")).toEqual([]);
   });
 
   test("the ERD renders without an overlap or a label over a box", () => {

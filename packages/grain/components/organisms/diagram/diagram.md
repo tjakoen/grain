@@ -19,6 +19,21 @@ The DFD keeps each trust boundary contiguous, then orders the boundaries so that
 through a boundary it does not touch, puts each external entity on the outer edge nearer to what
 it talks to, and orders every column by connection.
 
+## The checker
+
+diagram-check.ts reads the SVG a renderer returns and reports what a reader would call a defect. A fail
+is a slanted edge, two edges meeting on one point, a label on a box, or two boxes on top of each other.
+A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting.
+Call checkDiagram on the string and read the findings; an empty list means nothing was found. It skips
+curves and shapes it cannot read, so it can miss a defect but should not invent one.
+
+The rules and the budget come from drawio-design by Mitchell Stares, a port of diagram-design by
+Cathryn Lavery. Both are MIT licensed.
+
+Today the DFD and the layered flows draw each edge as one straight line from box edge to box edge, so the
+checker counts slanted edges in them. The test pins a ceiling on that count for the Avero DFD. Routing
+the edges with right angles lowers the ceiling, and nothing may raise it.
+
 ## A small flow
 ```html
 <figure class="diagram" data-diagram="flow">

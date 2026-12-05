@@ -73,6 +73,21 @@ describe("the checker's rules", () => {
   });
 });
 
+describe("the focal rule", () => {
+  const flowEdge = (id: string, cls: string) =>
+    `<g class="dg-edge${cls}" data-edge="${id}" data-ends="a b"><title>${id}</title><path class="dg-line" d="M0,${id.length * 40} L50,${id.length * 40}"/></g>`;
+
+  test("one emphasised flow is the payoff and passes", () => {
+    expect(rules(svg(flowEdge("e1", " dg-emphasis") + flowEdge("e22", "")))).not.toContain("focal");
+  });
+
+  test("two emphasised flows warn, because if two are the point then neither is", () => {
+    const found = checkDiagram(svg(flowEdge("e1", " dg-emphasis") + flowEdge("e22", " dg-emphasis"))).find((x) => x.rule === "focal");
+    expect(found?.severity).toBe("warn");
+    expect(found?.message).toContain("2");
+  });
+});
+
 describe("the shipped renderers, measured", () => {
   const flow = layeredDiagram({
     kind: "flowchart", label: "A short flow",
@@ -137,6 +152,13 @@ describe("the shipped renderers, measured", () => {
     const found = checkDiagram(svg);
     expect(found.filter((f) => f.rule === "diagonal")).toEqual([]);
     expect(found.filter((f) => f.rule === "node-overlap" || f.rule === "label-over-box")).toEqual([]);
+  });
+
+  test("a DFD with two emphasised flows gets the focal warning, and with one it does not", () => {
+    const two = { ...avero, flows: avero.flows.map((f, i) => (i < 2 ? { ...f, emphasis: true } : f)) } as typeof avero;
+    const one = { ...avero, flows: avero.flows.map((f, i) => (i < 1 ? { ...f, emphasis: true } : f)) } as typeof avero;
+    expect(checkDiagram(dfdDiagram(two)).map((f) => f.rule)).toContain("focal");
+    expect(checkDiagram(dfdDiagram(one)).map((f) => f.rule)).not.toContain("focal");
   });
 
   test("the ERD renders without an overlap or a label over a box", () => {

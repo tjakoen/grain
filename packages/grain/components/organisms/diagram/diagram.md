@@ -23,7 +23,8 @@ it talks to, and orders every column by connection.
 
 diagram-check.ts reads the SVG a renderer returns and reports what a reader would call a defect. A fail
 is a slanted edge, two edges meeting on one point, a label on a box, or two boxes on top of each other.
-A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting.
+A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting,
+or one with more than one emphasised flow, because the FIGURES standard allows a single payoff.
 Call checkDiagram on the string and read the findings; an empty list means nothing was found. It skips
 curves and shapes it cannot read, so it can miss a defect but should not invent one.
 

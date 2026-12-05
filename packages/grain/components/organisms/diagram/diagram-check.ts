@@ -2,7 +2,8 @@
 //
 // It reads the SVG string a renderer returns and reports what a reader would see as a defect: an
 // edge that runs on a slant, two edges that meet on one point of a box, a label sitting on a box,
-// two boxes on top of each other, and a figure with more in it than a reader can hold. The rules and
+// two boxes on top of each other, a figure with more in it than a reader can hold, and more than one
+// emphasised flow. The rules and
 // the budget come from drawio-design by Mitchell Stares, a port of diagram-design by Cathryn
 // Lavery (both MIT), which fails the same defects in draw.io files before it ships them.
 //
@@ -11,7 +12,7 @@
 
 import { overlaps, type Box, type Point } from "./diagram.ts";
 
-export type CheckRule = "diagonal" | "shared-port" | "label-over-box" | "node-overlap" | "budget";
+export type CheckRule = "diagonal" | "shared-port" | "label-over-box" | "node-overlap" | "budget" | "focal";
 export interface Finding { rule: CheckRule; severity: "fail" | "warn"; message: string }
 
 /** The most a reader holds in one figure before it should be split. */
@@ -104,6 +105,9 @@ export function checkDiagram(svg: string): Finding[] {
   const edgeCount = (svg.match(/data-edge="/g) ?? []).length;
   if (nodeCount > DIAGRAM_BUDGET.nodes) findings.push({ rule: "budget", severity: "warn", message: `${nodeCount} nodes; more than ${DIAGRAM_BUDGET.nodes} is hard to hold. Consider splitting the figure.` });
   if (edgeCount > DIAGRAM_BUDGET.edges) findings.push({ rule: "budget", severity: "warn", message: `${edgeCount} edges; more than ${DIAGRAM_BUDGET.edges} is hard to follow. Consider splitting the figure.` });
+
+  const focal = (svg.match(/class="dg-edge[^"]*\bdg-emphasis\b/g) ?? []).length;
+  if (focal > 1) findings.push({ rule: "focal", severity: "warn", message: `${focal} flows are emphasised. FIGURES allows one payoff, because if two are the point, neither is.` });
 
   return findings;
 }

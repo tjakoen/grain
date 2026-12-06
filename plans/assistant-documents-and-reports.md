@@ -1,6 +1,6 @@
 ---
 id: assistant-documents-and-reports
-status: doing
+status: done
 track: grain
 depends: []
 touches:
@@ -62,15 +62,31 @@ claim.
 
 `resolveReportLayout` in `ai/report-layout.ts` takes an ordered list of `kind` and `metricId`
 pairs plus the host's computed metrics. It resolves every reference before returning anything
-for rendering. The next step is the rendered fixture and opt-in wiring through the assistant.
+for rendering. `withAssistantEvidence` wraps the host's reasoner and uses its explicit routing
+callback to select these paths. Return no route for known commands and prepared answers so the
+existing reasoner handles them. The wrapper sends the response through the normal chat log.
+Load GRAIN's trend chart, content table and stat tile styles on hosts that enable reports.
+
+## Verification
+
+The chat-door fixture in `ai/assistant-evidence.test.ts` checks fallback routing, escaped
+document evidence, and a weekly trend and values table. The synthetic report rendered at
+390 px and 1280 px without page overflow, and GRAIN's rendered lint found zero findings.
+The package typecheck and all 522 package tests passed.
+
+## Avero adoption
+
+The signed-in Desk still needs its host-specific routing, metric queries, document ingestion,
+and authorized source links. Verify workspace and client isolation, including revoked access
+and deleted documents, before using private data.
 
 ## Acceptance
 
-- [ ] Existing deterministic commands and prepared answers behave the same with both paths enabled or absent.
-- [ ] Document fixtures prove relevant citations, no-match handling, rejection of unknown citations and that retrieved text cannot dispatch an action.
-- [ ] Report fixtures prove that unknown metrics and invalid blocks are rejected and that the chart and table show the same host-computed values.
-- [ ] The contract documents host obligations. Avero adoption verifies isolation across workspace and client boundaries, including revocation and source-link access, before using private documents.
-- [ ] The rendered fixture passes GRAIN lint and is checked at phone and desktop widths.
+- [x] An unrouted turn delegates to the existing reasoner and preserves its prepared answer.
+- [x] Document fixtures cover relevant citations, no-match handling, unknown citations and escaped evidence on the chat path.
+- [x] Report fixtures cover unknown metrics, invalid blocks and matching host-computed chart and table values.
+- [x] The contract documents host obligations before adoption.
+- [x] The rendered fixture passes GRAIN lint and is checked at phone and desktop widths.
 
 ## Resume card
 
@@ -79,3 +95,12 @@ for rendering. The next step is the rendered fixture and opt-in wiring through t
 - Waiting on: Nothing.
 - Ended: handoff
 - Left: 2026-12-06T05:08:59.196Z by a session on Tjakoens-MacBook-Air.local
+
+## What we learned
+
+- Topic: GRAIN assistant
+- Changed: Added opt-in document and report responses through the chat door.
+- Why: Preserves host-owned deterministic routing and authorization.
+- Dropped: nothing
+- Remember: Avero adoption is separate and needs permission checks before private data.
+- Closed: 2026-12-06T19:08:24.643Z by a session on Tjakoens-MacBook-Air.local

@@ -77,13 +77,12 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 
 ## Release state, 2026-12-06
 
-GRAIN 0.1.47 was published by the workflow (run 47605264651, with signed provenance) and the registry
-lists it as `latest`, but its tarball returned 404 for more than fifteen minutes while 0.1.46's
-downloaded, so it cannot be installed. A new version number cannot be republished. The owner expects
-the next GRAIN release to supersede it. Until a release installs cleanly, the portfolio switch and the
-consumer bumps below wait, and a fresh install of GRAIN with no lockfile resolves to the broken
-`latest`. Check `curl -s -o /dev/null -w "%{http_code}" https://registry.npmjs.org/@tjakoen/grain/-/grain-0.1.47.tgz`
-first; a 200 means it came right on its own.
+GRAIN 0.1.47 was published by the workflow (run 47605264651, with signed provenance) at 03:52 UTC.
+For over fifteen minutes the registry listed it as `latest` while its tarball returned 404. It then
+recovered by itself: a clean `bun add @tjakoen/grain@0.1.47` installs, and `ai/retrieval.ts` and
+`ai/knowledge.ts` import with the expected exports. The consumer work below can start. Check the
+tarball URL once before relying on it:
+`curl -s -o /dev/null -w "%{http_code}" https://registry.npmjs.org/@tjakoen/grain/-/grain-0.1.47.tgz`.
 
 ## Boundaries
 

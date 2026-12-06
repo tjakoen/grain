@@ -96,8 +96,8 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 
 ## Resume card
 
-- Stopped: retrieval.ts and knowledge.ts with their tests are in packages/grain/ai; the ai tests, typecheck and lint pass, and the whole suite has one failure that predates this plan.
-- Next: Fix or waive the one failing stylesheet-token test, ask the owner to approve releasing GRAIN, then switch the portfolio and bump the other consumers.
+- Stopped: Both modules are in packages/grain/ai, and GRAIN's whole suite passes (519) after the token test was fixed.
+- Next: Ask the owner to approve releasing GRAIN to npm, then switch the portfolio to the released modules and bump the other consumers.
 - Waiting on: The owner's approval to release GRAIN to npm.
 - Ended: handoff
-- Left: 2026-12-06T03:43:32.464Z by claude on Tjakoens-MacBook-Air.local
+- Left: 2026-12-06T03:47:01.782Z by claude on Tjakoens-MacBook-Air.local

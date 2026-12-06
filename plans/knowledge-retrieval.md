@@ -1,6 +1,6 @@
 ---
 id: knowledge-retrieval
-status: todo
+status: doing
 track: grain
 depends: []
 touches:
@@ -26,7 +26,9 @@ Both files live in the portfolio repository (`tjakoen.github.io`), under `src/ai
 
 - **`retrieval.ts`, 125 lines, to `packages/grain/ai/`.** Dependency-free lexical search: tf·idf over
   the build-time corpus, top-k, and a relevance floor. It runs in the browser and under `bun test`
-  with no DOM. Its tests, `retrieval.test.ts` and `retrieval-evals.test.ts`, move with it.
+  with no DOM. Its unit test, `retrieval.test.ts`, moves with it. `retrieval-evals.test.ts` stays in
+  the portfolio: it asks real visitor questions of the portfolio's own corpus, so it tests that site's
+  content and not the retriever.
 - **`knowledge.ts`, 123 lines, to `packages/mill/core/`.** The build-time corpus builder. It turns each
   content source's markdown into heading-sized chunks of about 1,000 characters and precomputes the
   document-frequency table. It imports Mill's own `slugifyHeading`, and Mill already depends on GRAIN,
@@ -45,6 +47,11 @@ query scores under the floor. That fallback is the portfolio's own design. It be
 caller passes, `fallbackRoute`, with no default, so a consumer with no facts file gets an empty result
 instead of a chunk it never wrote.
 
+This also drops the old last resort, which returned the top-k chunks by score when a query landed
+below the floor and no facts existed. A site that wants an answer there names a fallback route. The
+portfolio passes `fallbackRoute: "facts"`, and its test for the old last resort changes to expect an
+empty list.
+
 ## How consumers use it
 
 A site writes a content source list, the builder emits `/knowledge.json` at export, and the page loads
@@ -58,8 +65,12 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 2. Move `knowledge.ts` and its test into Mill's `core/` and export it.
 3. Run GRAIN's and Mill's own suites, then GRAIN's lint, and release both packages.
 4. Switch the portfolio to import the released modules and delete its two copies, so one version
-   exists. Its desk tests and retrieval evals must pass unchanged.
-5. Avero then consumes the same releases for its assist modal.
+   exists. It passes `fallbackRoute: "facts"`. Its desk tests and retrieval evals must pass, apart from
+   the one test of the removed last resort.
+5. Update every other consumer of GRAIN to the new release. A consumer that does not use the search
+   only bumps its pin. The ones known today are the portfolio, Avero, PANTRY, CRUMB, MILL and PROOF;
+   each repository's own lockfile names the others. Avero also starts using the search for its assist
+   modal.
 
 ## Boundaries
 
@@ -70,10 +81,11 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 
 ## Tasks
 
-- [ ] move `retrieval.ts`, `retrieval.test.ts` and `retrieval-evals.test.ts` into `packages/grain/ai/`
-- [ ] replace `FACTS_ROUTE` with a caller-supplied `fallbackRoute` option and test the case without one
+- [x] move `retrieval.ts` and `retrieval.test.ts` into `packages/grain/ai/` (the evals file stays in the portfolio)
+- [x] replace `FACTS_ROUTE` with a caller-supplied `fallbackRoute` option and test the case without one
 - [ ] move `knowledge.ts` and `knowledge.test.ts` into `packages/mill/core/` and export it
 - [ ] run the GRAIN and Mill suites and GRAIN's lint
 - [ ] ask the owner to approve releasing GRAIN and Mill
-- [ ] switch the portfolio to the released modules and remove its copies
+- [ ] switch the portfolio to the released modules, pass `fallbackRoute: "facts"`, remove its copies and adjust its one last-resort test
+- [ ] update every other GRAIN consumer to the new release: PANTRY, CRUMB, MILL, PROOF and Avero bump their pins, and check each repository's lockfile for any consumer not named here
 - [ ] record the shared search in GRAIN's docs, with the content-source shape a consumer writes

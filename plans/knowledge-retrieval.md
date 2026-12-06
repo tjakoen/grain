@@ -93,3 +93,11 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 - [ ] switch the portfolio to the released modules, pass `fallbackRoute: "facts"`, remove its copies and adjust its one last-resort test
 - [ ] update every other GRAIN consumer to the new release: PANTRY, CRUMB, MILL, PROOF and Avero bump their pins, and check each repository's lockfile for any consumer not named here
 - [ ] record the shared search in GRAIN's docs, with the content-source shape a consumer writes
+
+## Resume card
+
+- Stopped: retrieval.ts and knowledge.ts with their tests are in packages/grain/ai; the ai tests, typecheck and lint pass, and the whole suite has one failure that predates this plan.
+- Next: Fix or waive the one failing stylesheet-token test, ask the owner to approve releasing GRAIN, then switch the portfolio and bump the other consumers.
+- Waiting on: The owner's approval to release GRAIN to npm.
+- Ended: handoff
+- Left: 2026-12-06T03:43:32.464Z by claude on Tjakoens-MacBook-Air.local

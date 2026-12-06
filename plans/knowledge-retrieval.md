@@ -5,9 +5,7 @@ track: grain
 depends: []
 touches:
   - packages/grain/ai
-  - packages/mill/core
   - packages/grain/package.json
-  - packages/mill/package.json
 owner: ai
 ---
 
@@ -16,9 +14,9 @@ owner: ai
 The portfolio's assistant answers questions from the site's own pages with no model: a build-time
 corpus of heading-sized chunks, and a small browser-side search over it. Avero's site wants the same
 thing for an Ask and Sketch modal, so this is the second consumer, and the pieces should move into
-GRAIN and Mill once instead of being copied into a second repository.
+GRAIN once instead of being copied into a second repository.
 
-This plan specifies the move. It changes no source in the run that opens it.
+The plan opened as a specification. Its first runs have since moved both modules.
 
 ## What moves
 
@@ -29,10 +27,14 @@ Both files live in the portfolio repository (`tjakoen.github.io`), under `src/ai
   with no DOM. Its unit test, `retrieval.test.ts`, moves with it. `retrieval-evals.test.ts` stays in
   the portfolio: it asks real visitor questions of the portfolio's own corpus, so it tests that site's
   content and not the retriever.
-- **`knowledge.ts`, 123 lines, to `packages/mill/core/`.** The build-time corpus builder. It turns each
-  content source's markdown into heading-sized chunks of about 1,000 characters and precomputes the
-  document-frequency table. It imports Mill's own `slugifyHeading`, and Mill already depends on GRAIN,
-  so it cannot live in GRAIN without a cycle. Its test, `knowledge.test.ts`, moves with it.
+- **`knowledge.ts`, 123 lines, to `packages/grain/ai/` as well.** The build-time corpus builder. It
+  turns each content source's markdown into heading-sized chunks of about 1,000 characters and
+  precomputes the document-frequency table. Its test, `knowledge.test.ts`, moves with it. The first
+  version of this plan put it in Mill because it imported Mill's `slugifyHeading`. Mill's grain adapter
+  says it imports nothing from GRAIN, and that decoupling is worth keeping, so the builder takes the
+  slug function as an option instead: `buildKnowledge(sources, { slugify })`. A site passes Mill's
+  `slugifyHeading`, so the anchor and the rendered heading id still come from one algorithm. Mill is
+  unchanged and needs no release.
 
 ## What stays in the portfolio
 
@@ -62,10 +64,11 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 
 1. Move `retrieval.ts` and its tests into GRAIN's `ai/`, add the `fallbackRoute` option, and cover the
    no-fallback case with a test.
-2. Move `knowledge.ts` and its test into Mill's `core/` and export it.
-3. Run GRAIN's and Mill's own suites, then GRAIN's lint, and release both packages.
+2. Move `knowledge.ts` and its test into GRAIN's `ai/`, with `slugify` as an option and a clear error
+   when an anchored source arrives without one.
+3. Run GRAIN's suite, typecheck and lint, and release GRAIN.
 4. Switch the portfolio to import the released modules and delete its two copies, so one version
-   exists. It passes `fallbackRoute: "facts"`. Its desk tests and retrieval evals must pass, apart from
+   exists. It passes `fallbackRoute: "facts"` and Mill's `slugifyHeading`. Its desk tests and retrieval evals must pass, apart from
    the one test of the removed last resort.
 5. Update every other consumer of GRAIN to the new release. A consumer that does not use the search
    only bumps its pin. The ones known today are the portfolio, Avero, PANTRY, CRUMB, MILL and PROOF;
@@ -83,17 +86,10 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 
 - [x] move `retrieval.ts` and `retrieval.test.ts` into `packages/grain/ai/` (the evals file stays in the portfolio)
 - [x] replace `FACTS_ROUTE` with a caller-supplied `fallbackRoute` option and test the case without one
-- [ ] move `knowledge.ts` and `knowledge.test.ts` into `packages/mill/core/` and export it
-- [ ] run the GRAIN and Mill suites and GRAIN's lint
-- [ ] ask the owner to approve releasing GRAIN and Mill
+- [x] move `knowledge.ts` and `knowledge.test.ts` into `packages/grain/ai/`, taking `slugify` as an option
+- [x] run GRAIN's ai tests, typecheck and lint
+- [ ] run GRAIN's whole suite before the release (on 2026-12-06 it had one failure that also fails without this plan's changes: the test that every `var(--token)` a stylesheet reads is defined; fix or waive it first)
+- [ ] ask the owner to approve releasing GRAIN
 - [ ] switch the portfolio to the released modules, pass `fallbackRoute: "facts"`, remove its copies and adjust its one last-resort test
 - [ ] update every other GRAIN consumer to the new release: PANTRY, CRUMB, MILL, PROOF and Avero bump their pins, and check each repository's lockfile for any consumer not named here
 - [ ] record the shared search in GRAIN's docs, with the content-source shape a consumer writes
-
-## Resume card
-
-- Stopped: retrieval.ts and its unit test are in packages/grain/ai with the fallbackRoute option; GRAIN's ai tests (255), typecheck and lint pass.
-- Next: Move the corpus builder knowledge.ts and its test into packages/mill/core, run the Mill suite, then ask the owner to approve releasing GRAIN and Mill.
-- Waiting on: Nothing for the next task; the npm release needs the owner's approval later.
-- Ended: handoff
-- Left: 2026-12-06T03:41:23.258Z by claude on Tjakoens-MacBook-Air.local

@@ -12,7 +12,7 @@
 
 import { overlaps, type Box, type Point } from "./diagram.ts";
 
-export type CheckRule = "diagonal" | "shared-port" | "label-over-box" | "node-overlap" | "budget" | "focal" | "edge-through-box";
+export type CheckRule = "diagonal" | "shared-port" | "label-over-box" | "node-overlap" | "budget" | "focal" | "edge-through-box" | "parallel-close";
 export interface Finding { rule: CheckRule; severity: "fail" | "warn"; message: string }
 
 /** The most a reader holds in one figure before it should be split. */
@@ -20,6 +20,8 @@ export const DIAGRAM_BUDGET = { nodes: 9, edges: 12 } as const;
 
 const TOLERANCE = 0.5;
 const PORT_DISTANCE = 1;
+/** Two parallel runs closer than this read as one thick line. */
+const RUN_GAP = 8;
 const num = "-?\\d+(?:\\.\\d+)?";
 
 /** The corner points of a path made of M, L, H and V commands, or null for anything curved. */
@@ -105,6 +107,24 @@ export function checkDiagram(svg: string): Finding[] {
       const at = startStart ? first(a) : endEnd ? last(a) : near(first(a), last(b)) ? first(a) : last(a);
       if (mixed) findings.push({ rule: "shared-port", severity: "fail", message: `Edges ${a.id} and ${b.id} meet on the same point, ${at[0]},${at[1]}, one coming in and one going out. Give each its own port along the box edge.` });
       else if (startStart) findings.push({ rule: "shared-port", severity: "warn", message: `Edges ${a.id} and ${b.id} leave from the same point, ${at[0]},${at[1]}. That reads as a fork on a decision and as a mistake on a box.` });
+    }
+  }
+
+  // Two runs of different edges side by side, closer than a reader can tell apart. Only the middle of
+  // an edge counts: the first and last segments sit on a box and may meet there.
+  const runs = (e: Edge) => e.pts.slice(1, -2).map((p, k) => [p, e.pts[k + 2]!] as [Point, Point]);
+  for (let i = 0; i < edges.length; i++) {
+    for (let j = i + 1; j < edges.length; j++) {
+      const hit = runs(edges[i]!).some(([a, b]) => runs(edges[j]!).some(([c, d]) => {
+        const v = Math.abs(a[0] - b[0]) < TOLERANCE && Math.abs(c[0] - d[0]) < TOLERANCE;
+        const h = Math.abs(a[1] - b[1]) < TOLERANCE && Math.abs(c[1] - d[1]) < TOLERANCE;
+        if (!v && !h) return false;
+        const k = v ? 0 : 1, m = v ? 1 : 0;
+        const gap = Math.abs(a[k] - c[k]);
+        const span = Math.min(Math.max(a[m], b[m]), Math.max(c[m], d[m])) - Math.max(Math.min(a[m], b[m]), Math.min(c[m], d[m]));
+        return gap < RUN_GAP && span > 1;
+      }));
+      if (hit) findings.push({ rule: "parallel-close", severity: "fail", message: `Edges ${edges[i]!.id} and ${edges[j]!.id} run side by side closer than ${RUN_GAP}px. Space the runs apart.` });
     }
   }
 

@@ -46,6 +46,13 @@ describe("the checker's rules", () => {
     expect(fork.find((x) => x.rule === "shared-port")?.severity).toBe("warn");
   });
 
+  test("two edges whose middle runs lie within a few pixels of each other fail", () => {
+    const close = svg(edge("e1", "M0,0 L0,10 L100,10 L100,200 L50,200 L50,210") + edge("e2", "M300,0 L300,10 L104,10 L104,200 L150,200 L150,210"));
+    expect(checkDiagram(close).find((x) => x.rule === "parallel-close")?.severity).toBe("fail");
+    const apart = svg(edge("e1", "M0,0 L0,10 L100,10 L100,200 L50,200 L50,210") + edge("e2", "M300,0 L300,10 L130,10 L130,200 L150,200 L150,210"));
+    expect(rules(apart)).not.toContain("parallel-close");
+  });
+
   test("ports a few pixels apart are not shared", () => {
     const s = svg(edge("e1", "M100,20 L200,20") + edge("e2", "M300,40 L200,40"));
     expect(rules(s)).not.toContain("shared-port");

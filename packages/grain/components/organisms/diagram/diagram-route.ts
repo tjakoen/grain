@@ -224,7 +224,34 @@ export function routeEdges(items: RouteIn[], obstacles: Box[] = []): Map<string,
     }
     out.set(it.id, { id: it.id, fromSide: s[0], toSide: s[1], points: points.map(([x, y]) => [round(x), round(y)] as Point) });
   });
+  spreadRuns([...out.values()]);
   return out;
+}
+
+/**
+ * Pull apart two middle runs of different edges that lie side by side closer than a lane. Only the
+ * runs between the first and last segments move, so ports stay on their boxes; the later edge gives way.
+ */
+function spreadRuns(routes: Routed[]): void {
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (let i = 0; i < routes.length; i++) for (let j = i + 1; j < routes.length; j++) {
+      const a = routes[i]!.points, b = routes[j]!.points;
+      for (let p = 1; p + 2 < a.length; p++) for (let q = 1; q + 2 < b.length; q++) {
+        const v = a[p]![0] === a[p + 1]![0] && b[q]![0] === b[q + 1]![0];
+        const h = a[p]![1] === a[p + 1]![1] && b[q]![1] === b[q + 1]![1];
+        if (!v && !h) continue;
+        const k = v ? 0 : 1, m = v ? 1 : 0;
+        const gap = b[q]![k] - a[p]![k];
+        const span = Math.min(Math.max(a[p]![m], a[p + 1]![m]), Math.max(b[q]![m], b[q + 1]![m])) - Math.max(Math.min(a[p]![m], a[p + 1]![m]), Math.min(b[q]![m], b[q + 1]![m]));
+        if (Math.abs(gap) >= LANE || span <= 1) continue;
+        const to = round(a[p]![k] + (gap < 0 ? -LANE : LANE));
+        b[q]![k] = to; b[q + 1]![k] = to;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
 }
 
 /** The middle of the longest segment of a route, where a label reads best. */

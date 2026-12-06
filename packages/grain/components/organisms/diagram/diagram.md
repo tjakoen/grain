@@ -23,7 +23,7 @@ it talks to, and orders every column by connection.
 
 diagram-check.ts reads the SVG a renderer returns and reports what a reader would call a defect. A fail
 is a slanted edge, an edge that comes in where another leaves, a label on a box, an edge that runs
-through a box it does not touch, or two boxes on top of each other. A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting,
+through a box it does not touch, two runs side by side, or two boxes on top of each other. A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting,
 or one with more than one emphasised flow, because the FIGURES standard allows a single payoff.
 Call checkDiagram on the string and read the findings; an empty list means nothing was found. It skips
 curves and shapes it cannot read, so it can miss a defect but should not invent one.
@@ -39,7 +39,7 @@ an edge in enters the top, exits leave by the left and right vertices first and 
 exit never shares a vertex with an arrow coming in. Several arrows merging into one vertex pass, and
 several exits forking from one vertex warn. An edge that would cross a box in its way goes around it
 when the flow runs down the page. The ERD still draws each relation as one line and has only been
-checked on a small fixture. Two edges that run along the same line for a stretch are not yet detected.
+checked on a small fixture. Two middle runs closer than 8 pixels fail the checker, and the router pushes them a lane apart. Edges that cross are allowed, and a crossing can still read badly.
 
 The tests pin the Avero DFD at no slanted flow and no other defect, so a regression shows up as a number.
 

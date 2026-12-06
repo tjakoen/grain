@@ -51,7 +51,7 @@ function inline(escaped: string): string {
   out = out.replace(LINK_RE, (_m, text, href) => (isSafeNavigateHref(href) ? `<a href="${href}">${text}</a>` : text));
   out = out.replace(STRONG_RE, (_m, t) => `<strong>${t}</strong>`);
   out = out.replace(EM_RE, (_m, a, b) => `<em>${a ?? b}</em>`);
-  out = out.replace(CODE_PLACEHOLDER_RE, (_m, i) => codeSpans[Number(i)]);
+  out = out.replace(CODE_PLACEHOLDER_RE, (placeholder, i) => codeSpans[Number(i)] ?? placeholder);
   return out;
 }
 

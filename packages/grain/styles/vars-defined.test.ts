@@ -61,6 +61,7 @@ const EXTERNALLY_SET = new Map<string, string>([
   ["--doc-frame-height", "instance knob: components/molecules/doc-frame/doc-frame.md:47"],
   ["--rail-icon-col",  "instance knob: components/molecules/nav-item/nav-item.md:4"],
   ["--draw-len",       "instance knob: components/organisms/presentation/presentation.md:82"],
+  ["--pwa-visual-height", "runtime, host-set: skills/native-pwa-design-system/SKILL.md:48 (the host sets it from a verified Visual Viewport measurement and removes it when the keyboard closes; the reference's 100vh and 100dvh fallbacks are the documented default)"],
 ]);
 const SET_IN_JS = new Set<string>(EXTERNALLY_SET.keys());
 

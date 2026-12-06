@@ -88,7 +88,7 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 - [x] replace `FACTS_ROUTE` with a caller-supplied `fallbackRoute` option and test the case without one
 - [x] move `knowledge.ts` and `knowledge.test.ts` into `packages/grain/ai/`, taking `slugify` as an option
 - [x] run GRAIN's ai tests, typecheck and lint
-- [ ] run GRAIN's whole suite before the release (on 2026-12-06 it had one failure that also fails without this plan's changes: the test that every `var(--token)` a stylesheet reads is defined; fix or waive it first)
+- [x] run GRAIN's whole suite before the release: 519 pass. The one earlier failure was the token test, which now lists `--pwa-visual-height` as host-set, with the SKILL.md line as its receipt
 - [ ] ask the owner to approve releasing GRAIN
 - [ ] switch the portfolio to the released modules, pass `fallbackRoute: "facts"`, remove its copies and adjust its one last-resort test
 - [ ] update every other GRAIN consumer to the new release: PANTRY, CRUMB, MILL, PROOF and Avero bump their pins, and check each repository's lockfile for any consumer not named here

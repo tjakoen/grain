@@ -31,12 +31,19 @@ describe("the checker's rules", () => {
     expect(rules(s)).not.toContain("diagonal");
   });
 
-  test("two edges that end on the same point share a port", () => {
-    const s = svg(edge("e1", "M100,20 L200,20") + edge("e2", "M300,20 L200,20"));
+  test("an edge coming in on a point another leaves from fails", () => {
+    const s = svg(edge("e1", "M100,20 L200,20") + edge("e2", "M200,20 L300,20"));
     const f = checkDiagram(s).find((x) => x.rule === "shared-port");
     expect(f?.severity).toBe("fail");
     expect(f?.message).toContain("e1");
     expect(f?.message).toContain("e2");
+  });
+
+  test("two edges that merge into one point pass, and two that fork from one point warn", () => {
+    const merge = checkDiagram(svg(edge("e1", "M100,20 L200,20") + edge("e2", "M300,20 L200,20")));
+    expect(merge.filter((x) => x.rule === "shared-port")).toEqual([]);
+    const fork = checkDiagram(svg(edge("e1", "M200,20 L100,20") + edge("e2", "M200,20 L300,20")));
+    expect(fork.find((x) => x.rule === "shared-port")?.severity).toBe("warn");
   });
 
   test("ports a few pixels apart are not shared", () => {
@@ -62,6 +69,26 @@ describe("the checker's rules", () => {
   test("a boundary around its members is not an overlap", () => {
     const boundary = `<g class="dg-boundary" data-node="grp"><title>g</title><rect x="-10" y="-10" width="300" height="80" rx="14"/></g>`;
     expect(rules(svg(boundary + node("a", 0, 0)))).not.toContain("node-overlap");
+  });
+
+  test("an edge that runs through a box it does not touch fails", () => {
+    const through = `<g class="dg-edge" data-edge="e" data-ends="a c"><title>e</title><path class="dg-line" d="M50,40 L50,300"/></g>`;
+    const s = svg(through + node("a", 0, 0) + node("b", 0, 120) + node("c", 0, 260));
+    const f = checkDiagram(s).find((x) => x.rule === "edge-through-box");
+    expect(f?.severity).toBe("fail");
+    expect(f?.message).toContain("b");
+  });
+
+  test("an edge that ends at a box, or goes around one, does not fail", () => {
+    const around = `<g class="dg-edge" data-edge="e" data-ends="a c"><title>e</title><path class="dg-line" d="M50,40 L50,60 L150,60 L150,280 L50,280 L50,260"/></g>`;
+    const s = svg(around + node("a", 0, 0) + node("b", 0, 120) + node("c", 0, 260));
+    expect(rules(s)).not.toContain("edge-through-box");
+  });
+
+  test("a diamond in the way is found from its outline", () => {
+    const d = `<g class="dg-node dg-k-decision" data-node="d"><title>d</title><path class="dg-box" d="M70,100 L140,138 L70,176 L0,138 z"/></g>`;
+    const through = `<g class="dg-edge" data-edge="e" data-ends="a c"><title>e</title><path class="dg-line" d="M70,40 L70,300"/></g>`;
+    expect(rules(svg(through + d + node("a", 20, 0) + node("c", 20, 260)))).toContain("edge-through-box");
   });
 
   test("more nodes or edges than the budget warns, and never fails", () => {

@@ -411,7 +411,7 @@ export function dfdDiagram(input: DfdInput): string {
   }).join("");
   // Every flow leaves and enters a box at a port of its own and runs in right angles.
   const live = input.flows.filter((f) => boxes.has(f.from) && boxes.has(f.to));
-  const routes = routeEdges(live.map((f) => ({ id: f.id, from: boxes.get(f.from)!, to: boxes.get(f.to)! })));
+  const routes = routeEdges(live.map((f) => ({ id: f.id, from: boxes.get(f.from)!, to: boxes.get(f.to)! })), [...boxes.values()]);
   const flows = live.map((f) => {
     const pts = routes.get(f.id)!.points;
     const [mx, my] = routeMidpoint(pts);
@@ -482,7 +482,7 @@ export function layeredDiagram(input: LayeredInput): string {
   const routes = routeEdges(liveEdges.map((x) => ({
     id: idOf(x), from: boxes.get(x.from)!, to: boxes.get(x.to)!,
     fromDiamond: byId.get(x.from)!.kind === "decision", toDiamond: byId.get(x.to)!.kind === "decision",
-  })));
+  })), [...boxes.values()]);
   const edgeEls = liveEdges.map((x) => {
     const id = idOf(x), pts = routes.get(id)!.points;
     const [mx, my] = routeMidpoint(pts);

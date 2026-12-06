@@ -22,8 +22,8 @@ it talks to, and orders every column by connection.
 ## The checker
 
 diagram-check.ts reads the SVG a renderer returns and reports what a reader would call a defect. A fail
-is a slanted edge, two edges meeting on one point, a label on a box, or two boxes on top of each other.
-A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting,
+is a slanted edge, an edge that comes in where another leaves, a label on a box, an edge that runs
+through a box it does not touch, or two boxes on top of each other. A warn is a figure with more than nine nodes or twelve edges, which is hard to hold and worth splitting,
 or one with more than one emphasised flow, because the FIGURES standard allows a single payoff.
 Call checkDiagram on the string and read the findings; an empty list means nothing was found. It skips
 curves and shapes it cannot read, so it can miss a defect but should not invent one.
@@ -34,9 +34,12 @@ Cathryn Lavery. Both are MIT licensed.
 The DFD and the layered flows route their edges through diagram-route.ts. Each edge picks a side of its
 two boxes, takes a port of its own along that side, and runs in right angles between them. Boxes that
 overlap on an axis get one straight line. Two edges that would land on one point are spread along the
-side, and two parallel runs keep 12 pixels apart. The ports on a decision diamond stay on its four
-vertices, so two edges to one side of a diamond still meet there, and the checker will say so. The ERD
-still draws each relation as one line and has only been checked on a small fixture.
+side, and two parallel runs keep 12 pixels apart. A decision diamond takes edges on its four vertices:
+an edge in enters the top, exits leave by the left and right vertices first and the bottom after, and an
+exit never shares a vertex with an arrow coming in. Several arrows merging into one vertex pass, and
+several exits forking from one vertex warn. An edge that would cross a box in its way goes around it
+when the flow runs down the page. The ERD still draws each relation as one line and has only been
+checked on a small fixture. Two edges that run along the same line for a stretch are not yet detected.
 
 The tests pin the Avero DFD at no slanted flow and no other defect, so a regression shows up as a number.
 

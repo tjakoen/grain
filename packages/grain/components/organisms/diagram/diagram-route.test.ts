@@ -79,3 +79,69 @@ describe("ports", () => {
     expect(route([{ id: "e", from: a, to: a }]).get("e")!.points.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("a decision's exits", () => {
+  const d = box("d", 200, 0, 140, 76);
+  const left = box("l", 0, 200), right = box("r", 400, 200), below = box("b", 190, 200, 160);
+
+  test("two exits to boxes either side leave by the left and right vertices, in one right angle each", () => {
+    const out = route([
+      { id: "yes", from: d, to: left, fromDiamond: true },
+      { id: "no", from: d, to: right, fromDiamond: true },
+    ]);
+    expect(out.get("yes")!.fromSide).toBe("left");
+    expect(out.get("no")!.fromSide).toBe("right");
+    expect(out.get("yes")!.points[0]).toEqual([200, 38]);
+    expect(out.get("no")!.points[0]).toEqual([340, 38]);
+    for (const id of ["yes", "no"]) {
+      expect(out.get(id)!.points).toHaveLength(3);
+      expect(axisAligned(out.get(id)!.points)).toBe(true);
+    }
+  });
+
+  test("three exits use the left vertex, the bottom vertex and the right vertex", () => {
+    const out = route([
+      { id: "a", from: d, to: left, fromDiamond: true },
+      { id: "b", from: d, to: below, fromDiamond: true },
+      { id: "c", from: d, to: right, fromDiamond: true },
+    ]);
+    expect([out.get("a")!.fromSide, out.get("b")!.fromSide, out.get("c")!.fromSide]).toEqual(["left", "bottom", "right"]);
+  });
+
+  test("two exits to boxes in one column below share no vertex: the farther loops out of the right one", () => {
+    const near = box("x", 190, 200, 160), far = box("y", 190, 400, 160);
+    const out = routeEdges([
+      { id: "a", from: d, to: near, fromDiamond: true },
+      { id: "b", from: d, to: far, fromDiamond: true },
+    ], [d, near, far]);
+    expect(out.get("a")!.fromSide).toBe("bottom");
+    expect(out.get("b")!.fromSide).toBe("right");
+    expect(axisAligned(out.get("b")!.points)).toBe(true);
+    expect(out.get("b")!.points.some(([x, y]) => x > near.x && x < near.x + near.w && y > near.y && y < near.y + near.h)).toBe(false);
+  });
+});
+
+describe("a box in the way", () => {
+  const inside = (b: Box, [x, y]: Point) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;
+  const crosses = (pts: Point[], b: Box) => pts.some((p, i) => {
+    if (i === 0) return false;
+    const q = pts[i - 1]!;
+    const n = 20;
+    return Array.from({ length: n + 1 }, (_, k) => [q[0] + (p[0] - q[0]) * k / n, q[1] + (p[1] - q[1]) * k / n] as Point).some((m) => inside(b, m));
+  });
+
+  test("an edge that skips a row goes around the box between, not through it", () => {
+    const a = box("a", 100, 0), mid = box("m", 100, 150), z = box("z", 100, 300);
+    const r = routeEdges([{ id: "skip", from: a, to: z }], [a, mid, z]).get("skip")!;
+    expect(crosses(r.points, mid)).toBe(false);
+    expect(axisAligned(r.points)).toBe(true);
+    expect(r.points[0]![1]).toBe(a.y + a.h);
+    expect(r.points[r.points.length - 1]![1]).toBe(z.y);
+  });
+
+  test("an edge with a clear run is left as it was", () => {
+    const a = box("a", 100, 0), z = box("z", 100, 300);
+    const r = routeEdges([{ id: "e", from: a, to: z }], [a, z]).get("e")!;
+    expect(r.points).toHaveLength(2);
+  });
+});

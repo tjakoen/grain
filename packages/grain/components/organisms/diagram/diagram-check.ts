@@ -2,8 +2,8 @@
 //
 // It reads the SVG string a renderer returns and reports what a reader would see as a defect: an
 // edge that runs on a slant, two edges that meet on one point of a box, a label sitting on a box,
-// two boxes on top of each other, a figure with more in it than a reader can hold, and more than one
-// emphasised flow. The rules and
+// two boxes on top of each other, a figure with more in it than a reader can hold, an edge running through a
+// box it does not touch, and more than one emphasised flow. The rules and
 // the budget come from drawio-design by Mitchell Stares, a port of diagram-design by Cathryn
 // Lavery (both MIT), which fails the same defects in draw.io files before it ships them.
 //
@@ -12,7 +12,7 @@
 
 import { overlaps, type Box, type Point } from "./diagram.ts";
 
-export type CheckRule = "diagonal" | "shared-port" | "label-over-box" | "node-overlap" | "budget" | "focal";
+export type CheckRule = "diagonal" | "shared-port" | "label-over-box" | "node-overlap" | "budget" | "focal" | "edge-through-box";
 export interface Finding { rule: CheckRule; severity: "fail" | "warn"; message: string }
 
 /** The most a reader holds in one figure before it should be split. */
@@ -41,21 +41,33 @@ function pathPoints(d: string): Point[] | null {
   return pts;
 }
 
-interface Edge { id: string; pts: Point[] }
+interface Edge { id: string; pts: Point[]; ends: string[] }
 
 function readEdges(svg: string): Edge[] {
-  const re = new RegExp(`data-edge="([^"]+)"[^>]*>(?:<title>[^<]*</title>)?<path class="dg-line[^"]*" d="([^"]+)"`, "g");
+  const re = new RegExp(`data-edge="([^"]+)"([^>]*)>(?:<title>[^<]*</title>)?<path class="dg-line[^"]*" d="([^"]+)"`, "g");
   const out: Edge[] = [];
   for (const m of svg.matchAll(re)) {
-    const pts = pathPoints(m[2]);
-    if (pts && pts.length >= 2) out.push({ id: m[1], pts });
+    const pts = pathPoints(m[3]);
+    const ends = (m[2].match(/data-ends="([^"]*)"/)?.[1] ?? "").split(" ").filter(Boolean);
+    if (pts && pts.length >= 2) out.push({ id: m[1], pts, ends });
   }
   return out;
 }
 
+/** Each node's outline box: its first rectangle, or the extent of its outline when it is drawn as a path. */
 function readBoxes(svg: string): Box[] {
-  const re = new RegExp(`class="dg-node[^"]*"[^>]*?data-node="([^"]+)"[^>]*>(?:<title>[^<]*</title>)?<rect[^>]*?\\bx="(${num})" y="(${num})" width="(${num})" height="(${num})"`, "g");
-  return [...svg.matchAll(re)].map((m) => ({ id: m[1], x: +m[2], y: +m[3], w: +m[4], h: +m[5] }));
+  const out: Box[] = [];
+  for (const m of svg.matchAll(/class="dg-node[^"]*"[^>]*?data-node="([^"]+)"[^>]*>([\s\S]*?)<\/(?:g|a)>/g)) {
+    const rect = m[2].match(new RegExp(`<rect[^>]*?\\bx="(${num})" y="(${num})" width="(${num})" height="(${num})"`));
+    if (rect) { out.push({ id: m[1], x: +rect[1], y: +rect[2], w: +rect[3], h: +rect[4] }); continue; }
+    const d = m[2].match(/<path class="dg-box[^"]*" d="([^"]+)"/)?.[1];
+    const pairs = d ? [...d.matchAll(new RegExp(`(${num}),(${num})`, "g"))].map((q) => [+q[1], +q[2]] as Point) : [];
+    if (pairs.length >= 3) {
+      const xs = pairs.map((q) => q[0]), ys = pairs.map((q) => q[1]);
+      out.push({ id: m[1], x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) });
+    }
+  }
+  return out;
 }
 
 function readLabels(svg: string): (Box & { text: string })[] {
@@ -81,18 +93,36 @@ export function checkDiagram(svg: string): Finding[] {
     }
   }
 
+  // Two edges on one point: a merge (both end there) is how a decision takes several arrows in, and a
+  // fork (both start there) is how it sends several out, so those pass or warn. An edge coming in on a
+  // point another leaves from is the defect.
   for (let i = 0; i < edges.length; i++) {
     for (let j = i + 1; j < edges.length; j++) {
-      const a = edges[i], b = edges[j];
-      const endsOf = (e: Edge) => [e.pts[0], e.pts[e.pts.length - 1]];
-      const shared = endsOf(a).find((p) => endsOf(b).some((q) => near(p, q)));
-      if (shared) findings.push({ rule: "shared-port", severity: "fail", message: `Edges ${a.id} and ${b.id} meet on the same point, ${shared[0]},${shared[1]}. Give each its own port along the box edge.` });
+      const a = edges[i]!, b = edges[j]!;
+      const first = (e: Edge) => e.pts[0]!, last = (e: Edge) => e.pts[e.pts.length - 1]!;
+      const startStart = near(first(a), first(b)), endEnd = near(last(a), last(b));
+      const mixed = near(first(a), last(b)) || near(last(a), first(b));
+      const at = startStart ? first(a) : endEnd ? last(a) : near(first(a), last(b)) ? first(a) : last(a);
+      if (mixed) findings.push({ rule: "shared-port", severity: "fail", message: `Edges ${a.id} and ${b.id} meet on the same point, ${at[0]},${at[1]}, one coming in and one going out. Give each its own port along the box edge.` });
+      else if (startStart) findings.push({ rule: "shared-port", severity: "warn", message: `Edges ${a.id} and ${b.id} leave from the same point, ${at[0]},${at[1]}. That reads as a fork on a decision and as a mistake on a box.` });
     }
   }
 
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
       if (overlaps(boxes[i], boxes[j])) findings.push({ rule: "node-overlap", severity: "fail", message: `Boxes ${boxes[i].id} and ${boxes[j].id} overlap.` });
+    }
+  }
+
+  for (const e of edges) {
+    for (const b of boxes) {
+      if (e.ends.includes(b.id)) continue;
+      const hit = e.pts.some((p, i) => {
+        if (i === 0) return false;
+        const q = e.pts[i - 1]!;
+        return Math.min(p[0], q[0]) < b.x + b.w - 1 && Math.max(p[0], q[0]) > b.x + 1 && Math.min(p[1], q[1]) < b.y + b.h - 1 && Math.max(p[1], q[1]) > b.y + 1;
+      });
+      if (hit) findings.push({ rule: "edge-through-box", severity: "fail", message: `Edge ${e.id} runs through box ${b.id}. Route it around.` });
     }
   }
 

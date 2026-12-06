@@ -19,6 +19,10 @@ saying what was taken. The plans carry the same lists in their own Sources secti
 - The catalog explorer (plans/catalog-explorer.md): Storybook's Controls,
   https://storybook.js.org/docs/essentials/controls, for editing a component's inputs live; Ladle's
   Controls, https://ladle.dev/docs/controls/, for the small fixed set of control kinds.
+- The diagram checker and router (packages/grain/components/organisms/diagram): drawio-design by
+  Mitchell Stares, https://github.com/MitchStares/drawio-design, for the checks on slanted edges,
+  shared ports and the node and edge budget, and for ports fanned along a box edge; diagram-design by
+  Cathryn Lavery, which drawio-design is a port of, for the focal rule. Both are MIT licensed.
 - The drift check (plans/grain-drift-check.md, a plan for the owner, not built): the same request
   as the dashboards layer; nothing technical taken from the post.
 

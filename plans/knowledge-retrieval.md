@@ -89,3 +89,11 @@ client door, in the same way `desk-door.ts` composes it today. GRAIN needs no ne
 - [ ] switch the portfolio to the released modules, pass `fallbackRoute: "facts"`, remove its copies and adjust its one last-resort test
 - [ ] update every other GRAIN consumer to the new release: PANTRY, CRUMB, MILL, PROOF and Avero bump their pins, and check each repository's lockfile for any consumer not named here
 - [ ] record the shared search in GRAIN's docs, with the content-source shape a consumer writes
+
+## Resume card
+
+- Stopped: retrieval.ts and its unit test are in packages/grain/ai with the fallbackRoute option; GRAIN's ai tests (255), typecheck and lint pass.
+- Next: Move the corpus builder knowledge.ts and its test into packages/mill/core, run the Mill suite, then ask the owner to approve releasing GRAIN and Mill.
+- Waiting on: Nothing for the next task; the npm release needs the owner's approval later.
+- Ended: handoff
+- Left: 2026-12-06T03:41:23.258Z by claude on Tjakoens-MacBook-Air.local

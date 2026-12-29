@@ -3,7 +3,7 @@
 [![Made with Claude](https://img.shields.io/badge/Made_with-Claude-D97757?logo=anthropic&logoColor=white)](https://tjakoen.github.io/notes/ten-times-zero)
 [![npm](https://img.shields.io/npm/v/@tjakoen/mill?logo=npm&logoColor=white)](https://www.npmjs.com/package/@tjakoen/mill)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
-[![Status](https://img.shields.io/badge/status-live-brightgreen)](PLAN.md)
+[![Status](https://img.shields.io/badge/status-in_progress-blue)](PLAN.md)
 
 **Markdown In, Living Layouts**: a Markdown → GRAIN-pages CMS. Feed it a folder of `.md` +
 frontmatter + images; it renders them as real GRAIN pages by mapping Markdown nodes to components.
@@ -71,6 +71,13 @@ import { createMillRoutes } from "@tjakoen/mill/serve.ts";
 const millRoutes = createMillRoutes({ /* content sources, render adapter */ });
 // mount millRoutes(pathname) inside your own request handler; null = not mine, fall through
 ```
+
+## Trust your markdown
+
+MILL passes raw HTML and component tags through untouched, so markdown is as trusted as code: render
+only files you would let someone run a script from. Link and image targets are filtered (anything
+that is not http, https, mailto, tel, a raster data image or a relative path becomes `#`), which
+closes the `javascript:` link but not a raw tag.
 
 ## Where it sits
 

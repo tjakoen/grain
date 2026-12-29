@@ -158,3 +158,22 @@ test("end to end: an off-site link in prose opens in a new tab, a sibling note d
   expect(html).toContain(`<a href="https://example.com" target="_blank" rel="noopener noreferrer">out</a>`);
   expect(html).toContain(`<a href="/notes/x">in</a>`);
 });
+
+test("a script-running link or image target becomes #", () => {
+  const { html } = renderGrainDocument(
+    "[a](javascript:alert) [b](JavaScript:alert) [c](vbscript:x) [d](data:text/html,x)\n\n![e](javascript:alert)",
+  );
+  expect(html).not.toMatch(/(javascript|vbscript|data):/i);
+  expect(html.match(/(href|src)="#"/g)).toHaveLength(5);
+});
+
+test("ordinary link targets pass through", () => {
+  const targets = ["https://a.example", "http://a.example", "mailto:a@b.example", "tel:+1", "/x", "./y", "#z", "data:image/png;base64,AA=="];
+  const { html } = renderGrainDocument(targets.map((t) => `[x](${t})`).join(" "));
+  for (const t of targets) expect(html).toContain(`href="${t}"`);
+});
+
+test("the scheme guard also covers a consumer's resolveLink", () => {
+  const { html } = renderGrainDocument("[a](x)", { resolveLink: () => "java\tscript:alert(1)" });
+  expect(html).toContain(`href="#"`);
+});

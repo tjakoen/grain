@@ -34,6 +34,18 @@ function defaultResolveLink(href: string): string {
   return href;
 }
 
+// Markdown can come from anyone who can open a pull request, so a link or image target keeps
+// only the schemes a page needs: http, https, mailto, tel, raster data: images, and anything
+// relative. Everything else (javascript:, vbscript:, other data:) becomes "#". Control
+// characters and spaces are stripped first because browsers ignore them inside a scheme.
+// Applied after the consumer's resolveLink too. Raw HTML passthrough is not covered by this.
+const SAFE_SCHEME = /^(?:https?:|mailto:|tel:|data:image\/(?:png|jpe?g|gif|webp);)/i;
+function safeHref(href: string): string {
+  // eslint-disable-next-line no-control-regex
+  const bare = href.replace(/[\x00-\x20]/g, "");
+  return !/^[a-z][a-z0-9+.-]*:/i.test(bare) || SAFE_SCHEME.test(bare) ? href : "#";
+}
+
 // Stable heading ids (core/slug.ts): every rendered ## / ### carries `id="{slug}"` so a
 // section is citable/anchorable out of the box — a consumer's corpus builder or ToC imports
 // the SAME slugifyHeading and the two can't drift. Level 1 (the page's own <h1>, owned by
@@ -147,7 +159,7 @@ export function createGrainAdapter(options: GrainAdapterOptions = {}): RenderAda
     inline: { ...inline, ...options.inlineOverrides },
     layout: (input) => (layouts[input.type] ?? fallback)(input),
     escape: escapeHtml,
-    resolveLink: options.resolveLink ?? defaultResolveLink,
+    resolveLink: (href) => safeHref((options.resolveLink ?? defaultResolveLink)(href)),
     linkAttrs: options.linkAttrs,
   };
 }

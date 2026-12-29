@@ -15,7 +15,7 @@
     "./server.ts": "./server.ts"
   },
   "dependencies": {
-    "@tjakoen/grain": "^0.1.10"
+    "@tjakoen/grain": "workspace:^"
   },
   "scripts": {
     "check": "tsc --noEmit",

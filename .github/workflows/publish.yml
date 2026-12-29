@@ -73,7 +73,8 @@ jobs:
             if npm view "$reg" "@tjakoen/$p@$v" version >/dev/null 2>&1; then
               echo "@tjakoen/$p@$v already published — skipping"
             else
-              # Substitute workspace:* deps -> the concrete sibling versions BEFORE publishing.
+              # Substitute workspace: deps -> the sibling versions BEFORE publishing, keeping the
+              # range operator (workspace:^ -> ^x.y.z, workspace:* -> x.y.z).
               # `npm publish -w` in this runner does not reliably rewrite the workspace: protocol
               # (crumb@0.1.0 shipped with literal "workspace:*" and was uninstallable), so do it
               # explicitly — the checkout is ephemeral, so mutating the manifest here is safe.
@@ -85,7 +86,8 @@ jobs:
                 const j = JSON.parse(fs.readFileSync(f));
                 for (const k of ["dependencies", "devDependencies"])
                   for (const d in (j[k] || {}))
-                    if (String(j[k][d]).startsWith("workspace:") && map[d]) j[k][d] = map[d];
+                    if (String(j[k][d]).startsWith("workspace:") && map[d])
+                      j[k][d] = (j[k][d].match(/^workspace:([\^~])/)?.[1] ?? "") + map[d];
                 fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
               ' "$p"
               # npm tags a publish `latest` by DEFAULT, prerelease or not — so publishing

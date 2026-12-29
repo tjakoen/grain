@@ -1,6 +1,6 @@
 {
   "name": "@tjakoen/crumb",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "CRUMB: the GRAIN stack's guided-tour / demo-mode / AI-review layer. Tours-as-markdown rendered as a guided projection that never writes (PROOF's twin), published and live on tjakoen.github.io. See PLAN.md.",
   "type": "module",
   "license": "Apache-2.0",
@@ -20,8 +20,8 @@
     "./crumb.css": "./crumb.css"
   },
   "dependencies": {
-    "@tjakoen/grain": "^0.1.8",
-    "@tjakoen/mill": "^0.2.0"
+    "@tjakoen/grain": "workspace:^",
+    "@tjakoen/mill": "workspace:^"
   },
   "scripts": {
     "check": "tsc --noEmit",
@@ -52,6 +52,8 @@
     "crumb.css",
     "example",
     "PLAN.md",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ]
 }

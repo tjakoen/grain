@@ -1,6 +1,6 @@
 {
   "name": "@tjakoen/proof",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "PROOF — the AI plan board: plans-as-markdown (plans/*.md) rendered as a kanban projection. The files are the source of truth; the board never writes.",
   "type": "module",
   "bin": {
@@ -19,9 +19,9 @@
     "access": "public"
   },
   "dependencies": {
-    "@tjakoen/grain": "^0.1.8",
-    "@tjakoen/mill": "^0.2.0",
-    "@tjakoen/batch": "github:tjakoen/batch#d13d361"
+    "@tjakoen/grain": "workspace:^",
+    "@tjakoen/mill": "workspace:^",
+    "@tjakoen/batch": "^0.4.0"
   },
   "exports": {
     "./routes.ts": "./routes.ts",
@@ -51,7 +51,9 @@
     "board.css",
     "board-live.js",
     "cli.ts",
-    "PLAN.md"
+    "PLAN.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "check": "tsc --noEmit",

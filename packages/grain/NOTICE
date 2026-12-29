@@ -2,3 +2,7 @@ GRAIN
 Copyright 2026 Tjakoen Stolk
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party fonts: fonts/redaction-*.woff2 are Redaction, Copyright (c) 2019 MCKL, designed by
+Jeremy Mickel and Forest Young (https://www.redaction.us). They are not covered by the Apache
+License: they are licensed under the SIL Open Font License, Version 1.1 (see fonts/OFL.txt).

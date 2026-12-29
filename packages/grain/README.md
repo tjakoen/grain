@@ -136,7 +136,8 @@ Example (GRAIN's text atom):
 GRAIN ships a **default theme** in `styles/variables.css` (the *Sourdough* look:
 monochrome paper/ink + self-hosted Redaction grades). The mechanism (`styles/grain.css`)
 and atoms read these token *slots*, so a consumer re-skins by **overriding the slots** in
-its own sheet (linked after GRAIN's), no component changes:
+its own sheet (linked after GRAIN's), no component changes. The Redaction font files are third
+party, under the SIL Open Font License 1.1 (see fonts/OFL.txt), not this package's Apache License.
 
 - **fonts:** `--type-font` (the inherited switch), `--font-grain`, `--font-smooth`, `--font-accent`
 - **ink/paper:** `--ink`, `--paper`, `--color-fg`, `--color-muted`, `--line-soft`
@@ -151,8 +152,8 @@ its own sheet (linked after GRAIN's), no component changes:
 ## 5. Wiring it (composition root)
 
 ```ts
-import { createInteractionLayer } from "grain/ai/interaction-layer.ts";
-import { createAccepts } from "grain/ai/accepts.ts";
+import { createInteractionLayer } from "@tjakoen/grain/ai/interaction-layer.ts";
+import { createAccepts } from "@tjakoen/grain/ai/accepts.ts";
 
 const layer = createInteractionLayer({
   reasoner,                       // your Model-backed reasoner (or the stub)

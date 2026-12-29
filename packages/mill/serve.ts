@@ -32,7 +32,7 @@ import { madeWith } from "@tjakoen/grain/scripts/made-with.js";
 // ---- the content-source port -------------------------------------------------
 // Where the .md files come from. `dirSource` (a folder) covers the consumer's own
 // content; `packageDocsSource` resolves a folder OUT OF AN INSTALLED PACKAGE
-// (e.g. @tjakoen/grain/docs) so layer docs are never read via a hardcoded sibling
+// (e.g. @tjakoen/grain/skills) so layer docs are never read via a hardcoded sibling
 // path and never copied — same code in the monorepo and after the split.
 export interface ContentSource {
   /** list the available slugs */
@@ -64,9 +64,9 @@ export function dirSource(dir: string): ContentSource {
 
 /**
  * A docs folder inside an INSTALLED package, located via `import.meta.resolve` on an
- * anchor file (e.g. "@tjakoen/grain/docs/GRAIN.md"). Bun verifies the anchor exists, so a
+ * anchor file (e.g. "@tjakoen/grain/PLAN.md"). Bun verifies the anchor exists, so a
  * missing/renamed package fails loudly at wiring time, not with an empty page. NEVER
- * replace this with a `../grain/docs` relative path — that breaks on the repo split
+ * replace this with a `../grain` relative path — that breaks on the repo split
  * (see https://github.com/tjakoen/bread/blob/main/docs/history/SPLIT-PLAN.md
  * § "Layer docs travel inside the package").
  */

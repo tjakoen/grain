@@ -48,19 +48,11 @@ nothing from the substrate except one port.
 Inside this repo the packages resolve as workspaces (`workspace:*`). A separate app installs the four
 published layers from the public npm registry (grain-mcp is workspace-only and is not on npm):
 
-```json
-{
-  "dependencies": {
-    "@tjakoen/grain": "^0.1.23",
-    "@tjakoen/mill": "^0.3.0",
-    "@tjakoen/proof": "^0.1.4",
-    "@tjakoen/crumb": "^0.1.10"
-  }
-}
+```bash
+bun add @tjakoen/grain @tjakoen/mill @tjakoen/proof @tjakoen/crumb
 ```
 
-Those are the versions npm serves today, 2026-08-19. Take them as a floor, not a snapshot to keep
-copying: `bun update` moves them forward.
+Add only the layers you use. `bun update` moves them forward.
 
 That is the whole setup. **No `.npmrc`, no token**: the `@tjakoen` scope resolves from npmjs by
 default, so `bun install` works on a fresh machine with nothing configured. (These packages lived on

@@ -1,6 +1,6 @@
 ---
-audited: never
-result: runbook only
+audited: 2026-12-30
+result: 12 of 13 pass, check 5 fails on desk-stage.css only and waits on the owner
 ---
 
 # AUDIT: the alignment runbook
@@ -162,4 +162,4 @@ Pass: `0`.
 ```
 
 Done means every line is ✅, or every ⚠️ is fixed, or every 🚫 names why it is deferred and who
-accepted it. Then replace `audited: never` with the date.
+accepted it. Then set `audited:` to the date.

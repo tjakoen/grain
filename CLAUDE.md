@@ -80,7 +80,7 @@ lives in the README badge and footer and the flagship note, not in commit metada
 
 `packages/{grain,mill,proof,crumb,grain-mcp}`. grain, mill and proof each carry a `CLAUDE.md` and a
 `PLAN.md`, crumb carries a `PLAN.md`, and grain-mcp carries only its README. Consuming a layer in
-another app: see the README (published on npmjs — a version range, no `.npmrc`, no token) and
+another app: see the README (published on npmjs: a version range, no `.npmrc`, no token) and
 [how to consume a layer](https://github.com/tjakoen/tjakoen.github.io/blob/main/docs/batch/CONSUME-AS-GIT-DEPS.md).
 
 ## Evidence: where a run lands its findings (LOOP section 4a)

@@ -1,9 +1,9 @@
 # Releasing the GRAIN monorepo
 
-## Next release: what it holds and where it came from
+## Sources
 
-Every piece of this release that started from an outside post cites it here, one line per source
-saying what was taken. The plans carry the same lists in their own Sources sections.
+Released work that started from an outside post cites it here, one line per source saying what was
+taken. The plans carry the same lists in their own Sources sections.
 
 - grain-lint (plans/grain-lint.md): Hallmark by Nutlope, https://github.com/Nutlope/hallmark, for
   the three-tier rule model and the rendered check against a named list of tells; Roy Derks's
@@ -28,12 +28,9 @@ saying what was taken. The plans carry the same lists in their own Sources secti
 
 This repo is a bun workspace holding `packages/{grain,mill,proof,crumb,grain-mcp}`. The first four
 are published; grain-mcp is workspace-only and is never released. Internal deps resolve
-via `workspace:*`; **external consumers install the published packages from the public npm
+via `workspace:^`; **external consumers install the published packages from the public npm
 registry** (a single monorepo git-dep cannot expose the sub-packages by their own names — verified
 2026-07-19).
-
-Published as of 2026-07-30: `@tjakoen/grain` 0.1.12, `@tjakoen/mill` 0.2.0, `@tjakoen/proof` 0.1.2,
-`@tjakoen/crumb` 0.1.4. All install anonymously.
 
 ## Registry: npmjs, not GitHub Packages (changed 2026-07-30)
 
@@ -106,10 +103,7 @@ HOME=$(mktemp -d) curl -fsSL "$url" -o /dev/null && echo "downloads anonymously"
 ```
 
 Verify a published tarball's `package.json` shows concrete versions (e.g. `@tjakoen/grain`:
-`0.1.12`, not `workspace:*`). Bump versions before re-publishing the same version number.
-
-CI does this automatically: `.github/workflows/publish.yml` publishes any package whose version is
-new on every push to `main`, using the `NPM_TOKEN` repo secret.
+`0.1.12`, not `workspace:^`). Bump versions before re-publishing the same version number.
 
 ## Consumer setup
 

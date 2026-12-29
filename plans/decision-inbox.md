@@ -1,6 +1,8 @@
 ---
 id: decision-inbox
 status: done
+track: grain
+depends: []
 owner: ai
 touches: [packages/grain/components/organisms/decision-inbox]
 ---
@@ -12,9 +14,9 @@ Build the reusable decision card as a CSS organism and documented HTML contract 
 ## Sources
 
 - [GRAIN rules](../packages/grain/CLAUDE.md)
-- [PANTRY rendering](../../pantry/decisions-page.ts)
-- [PANTRY answer client](../../pantry/pantry-decisions.js)
-- [PANTRY answer contract](../../pantry/answers.ts)
+- [PANTRY rendering](https://github.com/tjakoen/pantry/blob/main/decisions-page.ts)
+- [PANTRY answer client](https://github.com/tjakoen/pantry/blob/main/pantry-decisions.js)
+- [PANTRY answer contract](https://github.com/tjakoen/pantry/blob/main/answers.ts)
 - [GRAIN package exports](../packages/grain/package.json)
 
 ## Implementation

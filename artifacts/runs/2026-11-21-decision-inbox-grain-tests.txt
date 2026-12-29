@@ -296,10 +296,10 @@ packages/mill/diagrams/cache.test.ts:
    errno: -13,
     code: "EACCES"
 
-      at async <anonymous> (/Users/tjakoenstolk/Local/Development/bread-repos/grain/packages/mill/diagrams/cache.ts:67:13)
-      at async <anonymous> (/Users/tjakoenstolk/Local/Development/bread-repos/grain/packages/mill/diagrams/cache.test.ts:74:20)
-      at async <anonymous> (/Users/tjakoenstolk/Local/Development/bread-repos/grain/packages/mill/diagrams/cache.test.ts:12:15)
-      at async <anonymous> (/Users/tjakoenstolk/Local/Development/bread-repos/grain/packages/mill/diagrams/cache.test.ts:69:9)
+      at async <anonymous> (packages/mill/diagrams/cache.ts:67:13)
+      at async <anonymous> (packages/mill/diagrams/cache.test.ts:74:20)
+      at async <anonymous> (packages/mill/diagrams/cache.test.ts:12:15)
+      at async <anonymous> (packages/mill/diagrams/cache.test.ts:69:9)
 
 (pass) an unwritable cache directory still serves the render [3.29ms]
 (pass) the cache version constant is exported so a consumer can fold in its own [0.05ms]

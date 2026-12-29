@@ -220,13 +220,11 @@ retrieval port and models live with the consumer).
    `../../grain/docs/X.md` → `/grain/docs/x`). Integration-tested against the REAL content (every
    note + both docs collections render clean-grade). The `type → layout` registry stays empty for
    now — the default editorial-note layout fits all current content; RAG-corpus prep = piece 4b.
-   - **Layer-docs source = package-resolved, never a hardcoded sibling path or a copy.** The
-     `/grain/docs` + `/batch/docs` collections read their `.md` from the *installed layer package*
-     via `import.meta.resolve('@tjakoen/grain/docs')` / `@tjakoen/batch/docs` (both layers now ship a
-     `./docs/*` `exports` entry). In the monorepo this resolves to the sibling `grain/docs/` /
-     `batch/docs/` folder; post-split it resolves into the git-dep — **same code, both eras, always
-     synced to `#main` via `bun update`, zero copied files.** Do **not** wire these against a literal
-     `../grain/docs` relative path — that would break on the split and reintroduce the copy problem.
+   - **Layer-docs source = package-resolved, never a hardcoded sibling path or a copy.** A layer's
+     `.md` is read out of the *installed layer package*, resolved with `import.meta.resolve` on a
+     file that package exports (e.g. `@tjakoen/grain/PLAN.md`), so it resolves the same in the
+     workspace and from the registry. Do **not** wire this against a literal `../grain` relative
+     path: that breaks outside the monorepo and reintroduces the copy problem.
      Portfolio-owned content (`/notes`) still reads from the portfolio repo's own content dir. See
      [`SPLIT-PLAN.md`](https://github.com/tjakoen/bread/blob/main/docs/history/SPLIT-PLAN.md) § "Layer docs travel inside the package".
 4b. **AI-facing outputs** (see section above) — meta/OG + JSON-LD emission, `llms.txt`,

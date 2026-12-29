@@ -9,9 +9,8 @@
 
 import type { LogSink, LogEntry, OpChannel, RenderOp } from "./contract.ts";
 import { PUSH_SURFACES, OP_EVENT } from "./contract.ts";
+import { esc } from "./escape.ts";
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // The one-line entry markup — the `timeline` component's row (its CSS colours + grades it by
 // [data-provenance]). Built server-side, like the reasoner builds its console__line / chat-message

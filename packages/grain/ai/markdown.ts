@@ -21,9 +21,8 @@
 // importable-by-any-consumer form — "exposed from the kit" via reasoner-kit.ts's re-export.
 
 import { isSafeNavigateHref } from "./contract.ts";
+import { esc } from "./escape.ts";
 
-const esc = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Inline rules, applied IN ORDER to an already-escaped line: code spans first (so em/strong never
 // look inside a code span), then links, then strong (**) before em (*) so "**x**" isn't read as

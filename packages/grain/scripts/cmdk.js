@@ -22,7 +22,7 @@
   const SRC = CFG.cmdkSrc !== undefined ? CFG.cmdkSrc : "/search.json";
   const SPRITE = CFG.cmdkSprite || "/assets/sprite.svg";
 
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const isOpen = () => !!(root && root.open);
 
   function build() {

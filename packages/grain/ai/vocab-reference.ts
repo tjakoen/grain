@@ -12,9 +12,8 @@
 //     see vocab-reference.test.ts, which greps contract.ts / ai-routes.ts's source so
 //     a mismatch fails a test instead of silently drifting.
 import { ACTIONS, type ActionDef, type SurfaceKind } from "./contract.ts";
+import { esc } from "./escape.ts";
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Kept here (not derivable) — guarded by vocab-reference.test.ts against contract.ts's
 // `RenderOpKind` union.

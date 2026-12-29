@@ -8,6 +8,7 @@
 // files as text and compare the regex LITERALS verbatim. CLAUDE.md lesson #5 — a contract that can
 // silently drift needs a test that catches it, not just a patched instance.
 import { test, expect } from "bun:test";
+import { renderMarkdown } from "../ai/markdown.ts";
 
 const read = (rel: string) => Bun.file(new URL(rel, import.meta.url)).text();
 
@@ -158,4 +159,20 @@ test("move refuses to wrap: no sibling means no move", async () => {
   expect(body).toContain("previousElementSibling");
   expect(body).toContain("nextElementSibling");
   expect(body).toContain("if (sib)");
+});
+
+// The regex guards above catch a changed literal; this catches a changed rule around them. Both
+// renderers run over the same fixtures and must produce the same HTML, href guard included.
+test("ai-dispatch.js's renderMarkdown renders like ai/markdown.ts's", async () => {
+  const dispatch = await read("./ai-dispatch.js");
+  const href = dispatch.match(/const SAFE_NAV_HREF = \/.*\/;/)?.[0];
+  const block = dispatch.slice(dispatch.indexOf("// ---- settle-time sanitizing markdown"), dispatch.indexOf("return out.join(\"\");", dispatch.indexOf("function renderMarkdown")));
+  const copy = new Function(`${href}\n${block}return out.join("");\n}\nreturn renderMarkdown;`)() as (t: string) => string;
+  const fixtures = [
+    `a **b** *c* _d_ \`e *f*\``,
+    `<img src=x onerror=alert(1)> & "quotes"`,
+    "[ok](/a) [no](javascript:alert(1)) [no](//evil.example) [no](https://evil.example) [no](/a\\b)",
+    "- one\n- two\n\nnext\nline",
+  ];
+  for (const text of fixtures) expect(copy(text)).toBe(renderMarkdown(text));
 });

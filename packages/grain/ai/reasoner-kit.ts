@@ -15,14 +15,14 @@ import {
 // the op-builders it pairs with, without a second import path to remember. Canonical home + tests:
 // ./markdown.ts (kept separate so this file stays about OP shapes, not text rendering).
 import { renderMarkdown } from "./markdown.ts";
+import { esc } from "./escape.ts";
+export { esc };
 export { renderMarkdown };
 
 // ---- markup: the exact fragments the dispatcher's applyOp expects (chat bubbles, console lines) ----
 
 /** Escape untrusted text before it enters an emitted HTML fragment — chat carries USER input, so it
  *  must be escaped at the single writer. */
-export const esc = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** One chat bubble — a human's message (clean) or the AI's (grain; provenance persists). `who`
  *  defaults from the role ("You"/"AI"); pass it to override (the /grain showcase signs "GRAIN"). */

@@ -17,8 +17,8 @@ let page: Page;
 beforeAll(async () => {
   browser = await chromium.launch();
   page = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
-});
-afterAll(async () => { await browser?.close(); });
+}, 60_000); // a cold Chromium start outlasts the 5 s default
+afterAll(async () => { await browser?.close(); }, 60_000);
 
 test("every rule has a failing fixture, and no fixture names an unknown rule", () => {
   const fails = readdirSync(DIR).filter(f => f.endsWith(".fail.html")).map(f => f.replace(".fail.html", ""));

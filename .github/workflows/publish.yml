@@ -56,6 +56,14 @@ jobs:
       # engine floor: npm 12 requires node ^24.15.0, so @latest already EBADENGINEs on a node
       # 24.7 runner. npm 11.x needs only node >=22.9.0, so this cannot outrun the node pin.
       - run: npm install -g npm@11
+      # Nothing below publishes unless the tree passes. The publish step used to run on its own,
+      # which shipped a version with a failing test.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run check
+      - run: bun run test
+      - run: bun run lint
       - name: Publish new package versions
         run: |
           set -euo pipefail

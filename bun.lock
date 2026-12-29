@@ -14,7 +14,7 @@
     },
     "packages/crumb": {
       "name": "@tjakoen/crumb",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "bin": {
         "crumb": "./cli.ts",
       },

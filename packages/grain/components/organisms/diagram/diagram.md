@@ -34,7 +34,9 @@ Cathryn Lavery. Both are MIT licensed.
 The DFD and the layered flows route their edges through diagram-route.ts. Each edge picks a side of its
 two boxes, takes a port of its own along that side, and runs in right angles between them. Boxes that
 overlap on an axis get one straight line. Two edges that would land on one point are spread along the
-side, and two parallel runs keep 12 pixels apart. A decision diamond takes edges on its four vertices:
+side, and two parallel runs keep 12 pixels apart.
+
+A decision diamond takes edges on its four vertices:
 an edge in enters the top, exits leave by the left and right vertices first and the bottom after, and an
 exit never shares a vertex with an arrow coming in. Several arrows merging into one vertex pass, and
 several exits forking from one vertex warn. An edge that would cross a box in its way goes around it

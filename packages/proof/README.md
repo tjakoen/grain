@@ -76,7 +76,10 @@ PROOF is a **mountable layer**, not a server of its own. `routes.ts` exports
 ```ts
 import { createProofRoutes } from "@tjakoen/proof/routes.ts";
 
-const proofRoutes = createProofRoutes({ plansDir: "./plans", channel /* an OpChannel */ });
+const proofRoutes = createProofRoutes({
+  plansDir: "./plans",
+  chrome: (title, body) => `<!doctype html><title>${title}</title>${body}`,
+});
 // mount proofRoutes(pathname) inside your own request handler; the prefix is configurable
 ```
 
@@ -87,6 +90,10 @@ Building your own app instead? Import `createProofRoutes` the same way.
 Prefer zero code? `bunx proof serve` boots its own self-contained BATCH+GRAIN server and reads
 `./plans/` from the current directory. Either path, the plans stay in your repo. PROOF only ever
 reads them.
+
+The standalone server listens on `127.0.0.1` only. To open the board to your network, say so with
+`--host 0.0.0.0`; anyone who can reach that address can then read your plans. Plan markdown passes
+raw HTML through to the page, so serve only plans you trust.
 
 ## Non-goals
 

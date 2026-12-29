@@ -17,9 +17,8 @@ import { createProofRoutes } from "./routes.ts";
 import { watchPlans } from "./live.ts";
 
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
-// GRAIN lives beside PROOF in the monorepo; on the split this becomes the @tjakoen/grain package
-// dir (import.meta.resolve), never a literal sibling path — same pattern as MILL's layer docs.
-const GRAIN_ROOT = join(MODULE_DIR, "..", "grain");
+// Resolved through the package, not a sibling path, so it holds under any install layout.
+const GRAIN_ROOT = join(dirname(fileURLToPath(import.meta.resolve("@tjakoen/grain/styles/variables.css"))), "..");
 
 // The standalone server links these; a BATCH host injects its own chrome instead (its shell
 // already carries the grain stylesheets + component bundle).
@@ -28,7 +27,7 @@ const STYLESHEETS = ["/styles/variables.css", "/styles/global.css", "/styles/gra
 export interface ProofServeOptions {
   /** the consumer's plans folder (absolute or cwd-relative) */
   plansDir: string;
-  /** override GRAIN's location (defaults to the sibling package) */
+  /** override GRAIN's location (defaults to the installed @tjakoen/grain) */
   grainRoot?: string;
 }
 
@@ -78,10 +77,11 @@ export interface ProofServerHandle {
 // Boot the board on a port. One Stream instance is shared between the request handler (the
 // `/stream` subscribe route) and the file watcher (piece 3) so a broadcast from a plans/ change
 // reaches every tab that subscribed through this same server.
-export function serveProof(opts: ProofServeOptions & { port?: number }): ProofServerHandle {
+// Loopback by default: a plan board can hold private work, so listening on the network is opt-in.
+export function serveProof(opts: ProofServeOptions & { port?: number; host?: string }): ProofServerHandle {
   const stream = createStream();
   const handler = createProofHandler(opts, stream);
-  const server = Bun.serve({ port: opts.port ?? 4321, fetch: handler });
+  const server = Bun.serve({ hostname: opts.host ?? "127.0.0.1", port: opts.port ?? 4321, fetch: handler });
   const watcher = watchPlans({ plansDir: opts.plansDir, channel: stream });
   return {
     server,
